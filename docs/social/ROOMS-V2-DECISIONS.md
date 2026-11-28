@@ -36,8 +36,10 @@ couple auteur/œuvre, un fil par épisode).
    ordinaires rattachés à ce fil. Le SDK a `Room.sendRaw` pour l'envoyer.
 6. **Affichage** : un bandeau de couvertures en haut du salon (badge de non lus, appui = fil en plein
    écran) **et** une carte avec la cover dans la discussion à la création du fil.
-7. **Spoilers** : numéro d'épisode ou de chapitre optionnel sur un message ; un message qui parle d'un
-   épisode pas encore vu par le lecteur est flouté jusqu'à ce qu'il le touche. Sans numéro, visible.
+7. **Spoilers** : tout message d'un fil d'œuvre porte **obligatoirement** le numéro de l'épisode (ou du
+   chapitre) dont il parle, sinon « à la 12e minute » ne veut rien dire. Il peut y ajouter un repère
+   (minute, page). Un message dont l'épisode est au-delà de ce que le lecteur a vu est flouté jusqu'à ce
+   qu'il le touche. La discussion générale du salon n'a pas cette obligation.
 8. **Chiffrement** : salons chiffrés. On essaie d'abord le partage de l'historique à l'invitation, pour
    qu'un nouvel ami voie ce qui s'est dit avant lui. Repli si le SDK ne le permet pas : il voit à
    partir de son arrivée.
@@ -50,15 +52,17 @@ couple auteur/œuvre, un fil par épisode).
     une entrée par œuvre, que l'on peut modifier ou retirer sans toucher à l'historique d'activité.
 12. **Covers sans adresse web** (locale, Telegram) : une miniature d'environ 300 px est envoyée dans le
     salon bibliothèque, chiffrée comme le reste. Les covers avec adresse web gardent l'adresse.
-13. **Notifications** : salon global, tous les messages ; fils d'œuvre, abonnement automatique
+13. **Un ami sans l'œuvre peut écrire dans le fil.** Le fil lui montre la cover et le titre, et
+    propose « Ajouter à ma bibliothèque » : grâce au salon bibliothèque (identifiants, extension,
+    sources), l'app retrouve la bonne œuvre toute seule, comme pour « Voir l'œuvre » aujourd'hui.
+14. **Sujet sur une œuvre sans fil** : un ami n'en crée pas ; il en parle dans la discussion générale
+    avec une mention d'œuvre (`#`), qui s'ouvre sur la bonne source.
+15. **Notifications** : salon global, tous les messages ; fils d'œuvre, abonnement automatique
     (tu y as écrit, on t'y mentionne, ou c'est ton œuvre) ; sourdine possible par fil.
 
 ## Ouvert
 
-- Un ami qui ne suit pas l'œuvre : que voit-il dans un fil (titre, cover, « Ajouter à ma
-  bibliothèque », lecture et écriture complètes) ? À valider.
-- Comment un ami propose-t-il un sujet sur une œuvre qui n'a pas encore de fil, puisqu'il ne peut pas
-  en créer ? (discussion générale avec une mention, à confirmer)
+- Rien pour l'instant. Voir « Décidé » 13 et 14.
 
 ## Premier jalon : essais avant de construire
 
