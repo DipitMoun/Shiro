@@ -305,6 +305,12 @@ private fun SignedInContent(
     val statusService = remember { Injekt.get<SocialStatusService>() }
     val reels by storyService.reels.collectAsStateWithLifecycle()
     val statuses by statusService.statuses.collectAsStateWithLifecycle()
+    val session = remember { Injekt.get<MatrixSessionManager>() }
+    val healthChecker = remember { Injekt.get<eu.kanade.tachiyomi.data.social.matrix.session.SessionHealthChecker>() }
+    var health by remember { mutableStateOf<eu.kanade.tachiyomi.data.social.matrix.session.SessionHealth>(eu.kanade.tachiyomi.data.social.matrix.session.SessionHealth.Healthy) }
+    var healthCheck by remember { mutableIntStateOf(0) }
+    // The session is restored from the phone without asking the server: ask, so a dead one is said.
+    LaunchedEffect(account.userId, healthCheck) { health = healthChecker.check() }
     var showProfileSheet by remember { mutableStateOf(false) }
     var showStatusSheet by remember { mutableStateOf(false) }
     val feed by activityService.feed.collectAsStateWithLifecycle()
@@ -355,6 +361,20 @@ private fun SignedInContent(
             bottom = contentPadding.calculateBottomPadding() + 24.dp,
         ),
     ) {
+        connectionNotice(health)?.let { notice ->
+            item(key = "connection-banner") {
+                SocialConnectionBanner(
+                    notice = notice,
+                    onRetry = {
+                        scope.launch {
+                            if (health == eu.kanade.tachiyomi.data.social.matrix.session.SessionHealth.NoClient) session.restore()
+                            healthCheck++
+                        }
+                    },
+                    onReconnect = { scope.launch { session.logout() } },
+                )
+            }
+        }
         item(key = "profile") {
             val ownReel = reels.firstOrNull { it.authorMxid == account.userId }
             SelfHeader(

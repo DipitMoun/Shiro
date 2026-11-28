@@ -359,6 +359,14 @@ class AppModule(val app: Application) : InjektModule {
             val delegate = get<RustSessionDelegate>()
             RustSocialAvatarLoader(clientProvider = { delegate.clientOrNull() })
         }
+        addSingletonFactory {
+            val delegate = get<RustSessionDelegate>()
+            val session = get<MatrixSessionManager>()
+            eu.kanade.tachiyomi.data.social.matrix.session.SessionHealthChecker(
+                clientProvider = { delegate.clientOrNull() },
+                selfMxid = { (session.state.value as? eu.kanade.tachiyomi.data.social.matrix.SocialSessionState.Authenticated)?.account?.userId },
+            )
+        }
         addSingletonFactory<SocialProfileEditor> {
             val delegate = get<RustSessionDelegate>()
             RustSocialProfileEditor(clientProvider = { delegate.clientOrNull() })
