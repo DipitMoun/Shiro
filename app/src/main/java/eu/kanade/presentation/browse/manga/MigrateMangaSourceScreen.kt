@@ -1,5 +1,15 @@
 package eu.kanade.presentation.browse.manga
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -202,4 +212,97 @@ private fun MigrateSourceItem(
             }
         },
     )
+}
+
+/**
+ * Migration as a section of the sources page: a header that opens and closes it, then the sources
+ * of the library with how many works each holds. Closed by default, it costs one row.
+ */
+fun LazyListScope.mangaMigrationSection(
+    state: MigrateMangaSourceScreenModel.State,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    onClickItem: (Source) -> Unit,
+    onLongClickItem: (Source) -> Unit,
+    onToggleSortingMode: () -> Unit,
+    onToggleSortingDirection: () -> Unit,
+    onOpenHelp: () -> Unit,
+) {
+    item(key = "migration-header", contentType = "header") {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onToggleExpanded)
+                .padding(start = MaterialTheme.padding.medium, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(MR.strings.label_migration),
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            if (expanded) {
+                IconButton(onClick = onOpenHelp) {
+                    Icon(Icons.AutoMirrored.Outlined.HelpOutline, contentDescription = stringResource(MR.strings.migration_help_guide))
+                }
+            }
+            Icon(
+                imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                contentDescription = null,
+                modifier = Modifier.padding(end = 12.dp),
+            )
+        }
+    }
+    if (!expanded) return
+
+    when {
+        state.isLoading -> item(key = "migration-loading") {
+            Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+            }
+        }
+        state.isEmpty -> item(key = "migration-empty") {
+            Text(
+                text = stringResource(MR.strings.information_empty_library),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(MaterialTheme.padding.medium),
+            )
+        }
+        else -> {
+            item(key = "migration-sort") {
+                Row(
+                    modifier = Modifier.padding(start = MaterialTheme.padding.medium),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(MR.strings.migration_selection_prompt),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.header,
+                    )
+                    IconButton(onClick = onToggleSortingMode) {
+                        when (state.sortingMode) {
+                            SetMigrateSorting.Mode.ALPHABETICAL -> Icon(Icons.Outlined.SortByAlpha, contentDescription = stringResource(MR.strings.action_sort_alpha))
+                            SetMigrateSorting.Mode.TOTAL -> Icon(Icons.Outlined.Numbers, contentDescription = stringResource(MR.strings.action_sort_count))
+                        }
+                    }
+                    IconButton(onClick = onToggleSortingDirection) {
+                        when (state.sortingDirection) {
+                            SetMigrateSorting.Direction.ASCENDING -> Icon(Icons.Outlined.ArrowUpward, contentDescription = stringResource(MR.strings.action_asc))
+                            SetMigrateSorting.Direction.DESCENDING -> Icon(Icons.Outlined.ArrowDownward, contentDescription = stringResource(MR.strings.action_desc))
+                        }
+                    }
+                }
+            }
+            items(items = state.items, key = { (source, _) -> "migrate-${source.id}" }) { (source, count) ->
+                MigrateSourceItem(
+                    modifier = Modifier.animateItem(),
+                    source = source,
+                    count = count,
+                    onClickItem = { onClickItem(source) },
+                    onLongClickItem = { onLongClickItem(source) },
+                )
+            }
+        }
+    }
 }

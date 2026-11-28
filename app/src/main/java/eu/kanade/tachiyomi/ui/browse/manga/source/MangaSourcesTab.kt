@@ -1,5 +1,26 @@
 package eu.kanade.tachiyomi.ui.browse.manga.source
 
+import eu.kanade.tachiyomi.util.system.isPackageInstalled
+import eu.kanade.tachiyomi.util.system.copyToClipboard
+import eu.kanade.tachiyomi.ui.webview.WebViewScreen
+import eu.kanade.tachiyomi.ui.browse.manga.migration.sources.MigrateMangaSourceScreenModel
+import eu.kanade.tachiyomi.ui.browse.manga.migration.manga.MigrateMangaScreen
+import eu.kanade.tachiyomi.ui.browse.manga.extension.details.MangaExtensionDetailsScreen
+import eu.kanade.tachiyomi.ui.browse.manga.extension.MangaExtensionsScreenModel
+import eu.kanade.tachiyomi.ui.browse.manga.extension.MangaExtensionFilterScreen
+import eu.kanade.tachiyomi.ui.browse.BrowseTab
+import eu.kanade.presentation.more.settings.screen.browse.MangaExtensionReposScreen
+import eu.kanade.presentation.browse.manga.mangaMigrationSection
+import eu.kanade.presentation.browse.manga.rememberMangaExtensionsSection
+import eu.kanade.presentation.browse.manga.MangaExtensionsSectionDialogs
+import eu.kanade.presentation.browse.manga.mangaExtensionsSection
+import eu.kanade.presentation.browse.manga.MangaExtensionsActions
+import eu.kanade.presentation.browse.manga.MANGA_EXTENSIONS_HEADER_INDEX
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -57,10 +78,19 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
 @Composable
-fun Screen.mangaSourcesTab(): TabContent {
+fun Screen.mangaSourcesTab(extensionsScreenModel: MangaExtensionsScreenModel): TabContent {
     val navigator = LocalNavigator.currentOrThrow
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val screenModel = rememberScreenModel { MangaDiscoverScreenModel() }
     val state by screenModel.state.collectAsState()
+    val extensionsState by extensionsScreenModel.state.collectAsState()
+    val migrationModel = rememberScreenModel { MigrateMangaSourceScreenModel() }
+    val migrationState by migrationModel.state.collectAsState()
+
+    val listState = rememberLazyListState()
+    var migrationOpen by rememberSaveable { mutableStateOf(false) }
+    var privateExtensionToUninstall by remember { mutableStateOf<MangaExtension?>(null) }
 
     val mappingStore: MultiSourceMappingStore = remember { Injekt.get() }
     val extensionManager: MangaExtensionManager = remember { Injekt.get() }
@@ -99,8 +129,56 @@ fun Screen.mangaSourcesTab(): TabContent {
         navigator.push(MangaScreen(mangaId, fromSource = true))
     }
 
+    // "Show the extensions" from a notification or a shortcut: scroll to their section.
+    val pendingScroll by BrowseTab.pendingExtensionScroll.collectAsState()
+    LaunchedEffect(pendingScroll) {
+        if (pendingScroll == BrowseTab.ExtensionScroll.MANGA) {
+            listState.animateScrollToItem(MANGA_EXTENSIONS_HEADER_INDEX)
+            BrowseTab.clearPendingExtensionScroll()
+        }
+    }
+
+    val extensionsSection = rememberMangaExtensionsSection(
+        state = extensionsState,
+        actions = MangaExtensionsActions(
+            onSearch = extensionsScreenModel::search,
+            onLongClickItem = { extension ->
+                when (extension) {
+                    is MangaExtension.Available -> extensionsScreenModel.installExtension(extension)
+                    else -> {
+                        if (context.isPackageInstalled(extension.pkgName)) {
+                            extensionsScreenModel.uninstallExtension(extension)
+                        } else {
+                            privateExtensionToUninstall = extension
+                        }
+                    }
+                }
+            },
+            onClickItemCancel = extensionsScreenModel::cancelInstallUpdateExtension,
+            onOpenWebView = { extension ->
+                extension.sources.getOrNull(0)?.let {
+                    navigator.push(WebViewScreen(url = it.baseUrl, initialTitle = it.name, sourceId = it.id))
+                }
+            },
+            onInstallExtension = extensionsScreenModel::installExtension,
+            onUninstallExtension = { extensionsScreenModel.uninstallExtension(it) },
+            onUpdateExtension = extensionsScreenModel::updateExtension,
+            onTrustExtension = { extensionsScreenModel.trustExtension(it) },
+            onOpenExtension = { navigator.push(MangaExtensionDetailsScreen(it.pkgName)) },
+            onClickUpdateAll = extensionsScreenModel::updateAllExtensions,
+            onBrowseExtension = { ext ->
+                ext.sources.firstOrNull()?.let { source ->
+                    navigator.push(BrowseMangaSourceScreen(source.id, null))
+                }
+            },
+            onOpenFilter = { navigator.push(MangaExtensionFilterScreen()) },
+            onOpenRepos = { navigator.push(MangaExtensionReposScreen()) },
+        ),
+    )
+
     return TabContent(
         titleRes = AYMR.strings.label_manga_sources,
+        badgeNumber = extensionsState.updates.takeIf { it > 0 },
         actions = persistentListOf(
             AppBar.Action(
                 title = stringResource(MR.strings.action_global_search),
@@ -117,6 +195,7 @@ fun Screen.mangaSourcesTab(): TabContent {
             MangaDiscoverScreen(
                 state = state,
                 contentPadding = contentPadding,
+                listState = listState,
                 onRetry = screenModel::retry,
                 onOpenTelegramSource = {
                     navigator.push(TelegramSourceScreen(TelegramMediaKind.DOCUMENT))
@@ -130,7 +209,45 @@ fun Screen.mangaSourcesTab(): TabContent {
                     )
                 },
                 onOpenWork = screenModel::open,
+                extras = {
+                    mangaExtensionsSection(extensionsSection)
+                    mangaMigrationSection(
+                        state = migrationState,
+                        expanded = migrationOpen,
+                        onToggleExpanded = { migrationOpen = !migrationOpen },
+                        onClickItem = { source -> navigator.push(MigrateMangaScreen(source.id)) },
+                        onLongClickItem = { source ->
+                            val id = source.id.toString()
+                            context.copyToClipboard(id, id)
+                        },
+                        onToggleSortingMode = migrationModel::toggleSortingMode,
+                        onToggleSortingDirection = migrationModel::toggleSortingDirection,
+                        onOpenHelp = { uriHandler.openUri("https://github.com/DipitMoun/Shiro/issues") },
+                    )
+                },
             )
+
+            MangaExtensionsSectionDialogs(extensionsSection)
+            privateExtensionToUninstall?.let { extension ->
+                AlertDialog(
+                    title = { Text(text = stringResource(MR.strings.ext_confirm_remove)) },
+                    text = { Text(text = stringResource(MR.strings.remove_private_extension_message, extension.name)) },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                extensionsScreenModel.uninstallExtension(extension)
+                                privateExtensionToUninstall = null
+                            },
+                        ) { Text(text = stringResource(MR.strings.ext_remove)) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { privateExtensionToUninstall = null }) {
+                            Text(text = stringResource(MR.strings.action_cancel))
+                        }
+                    },
+                    onDismissRequest = { privateExtensionToUninstall = null },
+                )
+            }
 
             if (showMappingSources) {
                 val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)

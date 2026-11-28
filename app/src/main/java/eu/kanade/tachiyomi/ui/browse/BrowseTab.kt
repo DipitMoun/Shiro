@@ -1,5 +1,8 @@
 package eu.kanade.tachiyomi.ui.browse
 
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
@@ -17,12 +20,8 @@ import eu.kanade.presentation.components.TabbedScreen
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.browse.anime.extension.AnimeExtensionsScreenModel
-import eu.kanade.tachiyomi.ui.browse.anime.extension.animeExtensionsTab
-import eu.kanade.tachiyomi.ui.browse.anime.migration.sources.migrateAnimeSourceTab
 import eu.kanade.tachiyomi.ui.browse.anime.source.animeSourcesTab
 import eu.kanade.tachiyomi.ui.browse.manga.extension.MangaExtensionsScreenModel
-import eu.kanade.tachiyomi.ui.browse.manga.extension.mangaExtensionsTab
-import eu.kanade.tachiyomi.ui.browse.manga.migration.sources.migrateMangaSourceTab
 import eu.kanade.tachiyomi.ui.browse.manga.source.mangaSourcesTab
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import kotlinx.collections.immutable.persistentListOf
@@ -54,17 +53,33 @@ data object BrowseTab : Tab {
 
     private val switchToTabNumberChannel = Channel<Int>(1, BufferOverflow.DROP_OLDEST)
 
+    /** Which page's extensions section a notification or a shortcut wants on screen. */
+    enum class ExtensionScroll { ANIME, MANGA }
+
+    private val _pendingExtensionScroll = MutableStateFlow<ExtensionScroll?>(null)
+    val pendingExtensionScroll: StateFlow<ExtensionScroll?> = _pendingExtensionScroll.asStateFlow()
+
+    fun clearPendingExtensionScroll() {
+        _pendingExtensionScroll.value = null
+    }
+
+    // Extensions now live on the sources pages (0: anime, 1: manga), below the Telegram card.
     fun showExtension() {
-        switchToTabNumberChannel.trySend(3) // Manga extensions: tab no. 3
+        _pendingExtensionScroll.value = ExtensionScroll.MANGA
+        switchToTabNumberChannel.trySend(TAB_MANGA)
     }
 
     fun showAnimeExtension() {
-        switchToTabNumberChannel.trySend(2) // Anime extensions: tab no. 2
+        _pendingExtensionScroll.value = ExtensionScroll.ANIME
+        switchToTabNumberChannel.trySend(TAB_ANIME)
     }
 
     fun showTab(index: Int) {
-        switchToTabNumberChannel.trySend(index)
+        switchToTabNumberChannel.trySend(index.coerceIn(TAB_ANIME, TAB_MANGA))
     }
+
+    private const val TAB_ANIME = 0
+    private const val TAB_MANGA = 1
 
     @Composable
     override fun Content() {
@@ -78,12 +93,8 @@ data object BrowseTab : Tab {
         val animeExtensionsState by animeExtensionsScreenModel.state.collectAsState()
 
         val tabs = persistentListOf(
-            animeSourcesTab(),
-            mangaSourcesTab(),
-            animeExtensionsTab(animeExtensionsScreenModel),
-            mangaExtensionsTab(mangaExtensionsScreenModel),
-            migrateAnimeSourceTab(),
-            migrateMangaSourceTab(),
+            animeSourcesTab(animeExtensionsScreenModel),
+            mangaSourcesTab(mangaExtensionsScreenModel),
         )
 
         val state = rememberPagerState { tabs.size }

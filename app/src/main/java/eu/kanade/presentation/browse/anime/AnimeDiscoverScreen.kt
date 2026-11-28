@@ -1,5 +1,8 @@
 package eu.kanade.presentation.browse.anime
 
+import tachiyomi.presentation.core.i18n.stringResource
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -58,122 +61,112 @@ import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.EmptyScreenAction
 import tachiyomi.i18n.MR
 
+/** The extensions section starts after the five items above it (see [AnimeDiscoverScreen]). */
+const val ANIME_EXTENSIONS_HEADER_INDEX = 5
+
+/**
+ * The anime sources page: what is new (from the network, with its own loading and error), the
+ * Telegram and local sources, then whatever the host appends ([extras]: extensions, migration).
+ * The page never waits for the network to show: the parts that do not need it are always there.
+ */
 @Composable
 fun AnimeDiscoverScreen(
     state: AnimeDiscoverState,
     contentPadding: PaddingValues,
+    listState: LazyListState,
     onRetry: () -> Unit,
     onOpenTelegramSource: () -> Unit,
     onOpenLocalSource: () -> Unit,
     onOpenWork: (CatalogWork) -> Unit,
+    extras: LazyListScope.() -> Unit = {},
 ) {
-    when {
-        state.loading && state.carousel.isEmpty() -> {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(contentPadding),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator()
+    // Exactly five items come before [extras]: carousel, header, recommendations, Telegram, local.
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = contentPadding + PaddingValues(top = 8.dp, bottom = 24.dp),
+    ) {
+        item(key = "carousel") {
+            when {
+                state.carousel.isNotEmpty() -> DiscoverCarousel(state.carousel, onOpenWork)
+                state.loading -> Box(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
+                    contentAlignment = Alignment.Center,
+                ) { CircularProgressIndicator() }
+                state.error != null -> Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(MR.strings.exception_offline),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = onRetry) {
+                        Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(MR.strings.action_retry))
+                    }
+                }
+                else -> Spacer(Modifier.height(1.dp))
             }
         }
-        state.error != null && state.carousel.isEmpty() -> {
-            EmptyScreen(
-                stringRes = MR.strings.exception_offline,
-                modifier = Modifier.padding(contentPadding),
-                actions = persistentListOf(
-                    EmptyScreenAction(
-                        stringRes = MR.strings.action_retry,
-                        icon = Icons.Outlined.Refresh,
-                        onClick = onRetry,
-                    ),
-                    EmptyScreenAction(
-                        stringRes = MR.strings.local_source,
-                        icon = Icons.Outlined.FolderOpen,
-                        onClick = onOpenLocalSource,
-                    ),
-                ),
+
+        item(key = "recommendations-header") {
+            Text(
+                text = "Recommandations pour toi",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
         }
-        else -> {
-            val listState = rememberLazyListState()
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = contentPadding + PaddingValues(top = 8.dp, bottom = 24.dp),
-            ) {
-                item(key = "carousel") {
-                    DiscoverCarousel(state.carousel, onOpenWork)
-                }
 
-                item(key = "recommendations-header") {
-                    Text(
-                        text = "Recommandations pour toi",
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    )
+        item(key = "recommendations") {
+            when {
+                state.recommendations.isEmpty() && state.recommendationsLoading -> Box(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
                 }
-
-                if (state.recommendations.isEmpty() && state.recommendationsLoading) {
-                    item(key = "recommendations-loading") {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(22.dp),
-                                strokeWidth = 2.dp,
-                            )
-                        }
-                    }
-                } else if (state.recommendations.isEmpty()) {
-                    item(key = "recommendations-empty") {
-                        Text(
-                            text = "Ajoutez des animés à votre bibliothèque pour recevoir des recommandations.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        )
-                    }
-                } else {
-                    item(key = "recommendations") {
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            items(state.recommendations, key = { it.id }) { work ->
-                                RecommendationCard(work, onClick = { onOpenWork(work) })
-                            }
-                        }
-                    }
-                }
-
-                item(key = "telegram-source") {
-                    TelegramSourceCard(onClick = onOpenTelegramSource)
-                }
-
-                item(key = "local-source") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 16.dp),
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        TextButton(onClick = onOpenLocalSource) {
-                            Icon(
-                                imageVector = Icons.Outlined.FolderOpen,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Parcourir les fichiers locaux")
-                        }
+                state.recommendations.isEmpty() -> Text(
+                    text = "Ajoutez des animés à votre bibliothèque pour recevoir des recommandations.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+                else -> LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(state.recommendations, key = { it.id }) { work ->
+                        RecommendationCard(work, onClick = { onOpenWork(work) })
                     }
                 }
             }
         }
+
+        item(key = "telegram-source") {
+            TelegramSourceCard(onClick = onOpenTelegramSource)
+        }
+
+        item(key = "local-source") {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                TextButton(onClick = onOpenLocalSource) {
+                    Icon(
+                        imageVector = Icons.Outlined.FolderOpen,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Parcourir les fichiers locaux")
+                }
+            }
+        }
+
+        extras()
     }
 }
 

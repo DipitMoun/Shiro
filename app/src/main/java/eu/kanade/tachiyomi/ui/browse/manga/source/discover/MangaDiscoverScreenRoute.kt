@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.browse.manga.source.discover
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -35,6 +36,7 @@ class MangaDiscoverScreenRoute : Screen {
         MangaDiscoverScreen(
             state = state,
             contentPadding = PaddingValues(0.dp),
+            listState = rememberLazyListState(),
             onRetry = screenModel::retry,
             onOpenTelegramSource = {
                 navigator.push(TelegramSourceScreen(TelegramMediaKind.DOCUMENT))
