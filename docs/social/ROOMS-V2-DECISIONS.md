@@ -1,0 +1,69 @@
+# Refonte des salons Matrix (0.22.0) : décisions
+
+État : discussion, rien n'est codé. Ce fichier garde ce qui a été décidé avec Kevin (28/11/2026) et
+ce qui reste ouvert. Il remplace, une fois réalisé, la règle de `PHASE-0-SPEC.md` §4.1 (un salon par
+couple auteur/œuvre, un fil par épisode).
+
+## Aujourd'hui
+
+- Un salon chiffré par couple (auteur, œuvre), un fil Matrix par épisode (`RoomIdentity.kt`).
+- Un salon d'activité par utilisateur (`shiro:activity:<mxid>`) et un salon de stories
+  (`shiro:story:<mxid>`).
+- Salons chiffrés, historique en visibilité « partagée » (`RustMatrixRoomTransport`).
+- Le SDK utilisé (`sdk-android:26.10.23`) sait lister les fils d'un salon (`Room.threadListService()`) et
+  gérer l'abonnement par fil (`setThreadSubscription`). Aucune API de partage d'historique n'est
+  visible : à vérifier par un essai.
+
+## Décidé
+
+1. **Un salon global par utilisateur**, avec tous ses amis dedans. Il sert à échanger vite : un ami n'a
+   pas besoin d'avoir l'œuvre dans sa bibliothèque. Ce n'est pas une conversation privée, c'est
+   « tout ce qui me concerne au même endroit ».
+2. **Les salons de stories et d'activité restent séparés.** On y ajoute un **salon bibliothèque**.
+3. **Salon bibliothèque** : pour chaque œuvre, tout le nécessaire pour la retrouver exactement
+   (identifiants, extension, sources, multi-source ou non). C'est ce qui rend les mentions fiables.
+   Tout est partagé par défaut ; l'utilisateur peut retirer ce qu'il veut de la vue de tous
+   (par œuvre), en plus de l'interrupteur global « Partager mon activité » qui existe déjà.
+4. **Un fil par œuvre** dans le salon global (les fils Matrix ne s'emboîtent pas : plus de fil par
+   épisode).
+5. **Seul le propriétaire crée un fil, dans son propre salon.** Un ami ne peut pas créer de fil chez un
+   autre : il peut écrire dans la discussion générale et répondre dans les fils existants. Le fil
+   naît à la demande, quand le propriétaire écrit depuis une œuvre : pas de carte ni de fil pour
+   chaque œuvre de la bibliothèque, donc rien en masse lors d'un import. La règle doit être tenue par le
+   serveur, pas seulement par l'interface : le message racine d'un fil est un événement de type
+   personnalisé (`org.shiro.thread`) réservé au propriétaire dans les niveaux de droits du salon
+   (`events` à 100, comme `org.shiro.room` aujourd'hui) ; les amis répondent avec des messages
+   ordinaires rattachés à ce fil. Le SDK a `Room.sendRaw` pour l'envoyer.
+6. **Affichage** : un bandeau de couvertures en haut du salon (badge de non lus, appui = fil en plein
+   écran) **et** une carte avec la cover dans la discussion à la création du fil.
+7. **Spoilers** : numéro d'épisode ou de chapitre optionnel sur un message ; un message qui parle d'un
+   épisode pas encore vu par le lecteur est flouté jusqu'à ce qu'il le touche. Sans numéro, visible.
+8. **Chiffrement** : salons chiffrés. On essaie d'abord le partage de l'historique à l'invitation, pour
+   qu'un nouvel ami voie ce qui s'est dit avant lui. Repli si le SDK ne le permet pas : il voit à
+   partir de son arrivée.
+9. **Mentions d'œuvre** (`#`, pastille avec mini-cover, ouvre la bonne source grâce au salon
+   bibliothèque), dans : la discussion et les fils, le statut, la légende des stories, l'activité.
+10. **Migration** : on repart de zéro. L'app quitte les anciens salons par œuvre à la mise à jour ; on
+    ne garde pas l'ancien code de lecture.
+11. **Salon bibliothèque séparé** de l'activité (4 salons par utilisateur : global, bibliothèque,
+    activité, stories). L'activité est un flux qui notifie ; la bibliothèque est un état permanent,
+    une entrée par œuvre, que l'on peut modifier ou retirer sans toucher à l'historique d'activité.
+12. **Covers sans adresse web** (locale, Telegram) : une miniature d'environ 300 px est envoyée dans le
+    salon bibliothèque, chiffrée comme le reste. Les covers avec adresse web gardent l'adresse.
+13. **Notifications** : salon global, tous les messages ; fils d'œuvre, abonnement automatique
+    (tu y as écrit, on t'y mentionne, ou c'est ton œuvre) ; sourdine possible par fil.
+
+## Ouvert
+
+- Un ami qui ne suit pas l'œuvre : que voit-il dans un fil (titre, cover, « Ajouter à ma
+  bibliothèque », lecture et écriture complètes) ? À valider.
+- Comment un ami propose-t-il un sujet sur une œuvre qui n'a pas encore de fil, puisqu'il ne peut pas
+  en créer ? (discussion générale avec une mention, à confirmer)
+
+## Premier jalon : essais avant de construire
+
+Deux essais, avant tout le reste, sur deux comptes de test :
+1. **Partage d'historique** : un salon chiffré, un second compte invité après coup lit-il les anciens
+   messages ? Le résultat décide du chiffrement du salon global.
+2. **Fil sur un type d'événement personnalisé** : un fil dont la racine est `org.shiro.thread` (droits
+   à 100) apparaît-il dans `threadListService()` et dans la timeline du fil, et un ami peut-il y répondre ?
