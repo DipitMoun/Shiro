@@ -34,9 +34,12 @@ object SessionHealthRules {
         val text = message.orEmpty()
         val lower = text.lowercase()
         return when {
-            "unknown token" in lower || "m_unknown_token" in lower || "soft_logout" in lower ||
+            // OAuth sessions end as "failed to refresh token ... invalid_grant": the refresh token
+            // was revoked or expired, so no request can be signed any more.
+            "invalid_grant" in lower || "failed to refresh token" in lower || "grant is invalid" in lower ||
+                "unknown token" in lower || "m_unknown_token" in lower || "soft_logout" in lower ||
                 "unauthorized" in lower || "unauthorised" in lower || "invalid token" in lower ||
-                "invalid access token" in lower || "401" in lower || "token has expired" in lower ->
+                "invalid access token" in lower || "token has expired" in lower ->
                 SessionHealth.Rejected
             "timed out" in lower || "timeout" in lower || "network" in lower || "connect" in lower ||
                 "dns" in lower || "unreachable" in lower || "failed to lookup" in lower || "resolve" in lower ->

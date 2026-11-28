@@ -656,6 +656,11 @@ class SocialChatScreen(
                             Text(
                                 text = if (error is eu.kanade.tachiyomi.data.social.matrix.SocialError.Network) {
                                     "Connexion perdue : le message n'a pas été envoyé. Réessaie."
+                                } else if (
+                                    error is eu.kanade.tachiyomi.data.social.matrix.SocialError.Auth &&
+                                    error.reason == eu.kanade.tachiyomi.data.social.matrix.AuthFailureReason.TOKEN_EXPIRED
+                                ) {
+                                    "Ta session Matrix a expiré : ouvre l'onglet Social et reconnecte-toi."
                                 } else {
                                     "Matrix : $error"
                                 },

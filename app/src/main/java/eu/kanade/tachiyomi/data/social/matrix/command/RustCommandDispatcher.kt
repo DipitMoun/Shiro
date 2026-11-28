@@ -70,7 +70,20 @@ class RustCommandDispatcher(
         }
     }
 
-    override suspend fun execute(command: SocialCommand): SocialResult<String> {
+    /**
+     * Runs a command. Whatever the SDK throws comes back as a failure: callers run this from the
+     * screen and from background jobs, where an exception that gets out ends the app.
+     */
+    override suspend fun execute(command: SocialCommand): SocialResult<String> =
+        try {
+            executeCommand(command)
+        } catch (c: CancellationException) {
+            throw c
+        } catch (t: Throwable) {
+            SocialResult.Failure(mapError(t, "execute"))
+        }
+
+    private suspend fun executeCommand(command: SocialCommand): SocialResult<String> {
         val client = clientProvider() ?: return notAuthenticated()
 
         return when (command) {
@@ -232,16 +245,10 @@ class RustCommandDispatcher(
             is SocialCommand.RedactInRoom -> {
                 val room = client.getRoom(command.roomId)
                     ?: return failure("Room ${command.roomId} not found")
-                val timeline = openLiveTimeline(room)
-                try {
-                    timeline.redactEvent(
-                        EventOrTransactionId.EventId(command.eventId),
-                        command.reason,
-                    )
-                    SocialResult.Success("")
-                } finally {
-                    try { timeline.close() } catch (_: Throwable) {}
-                }
+                // By event id, on the room itself: a timeline opened just for this does not hold the
+                // event yet, and the SDK then answers "event to redact wasn't found".
+                room.redact(command.eventId, command.reason)
+                SocialResult.Success("")
             }
         }
     }
@@ -369,6 +376,10 @@ class RustCommandDispatcher(
         val msg = t.message.orEmpty()
         val lower = msg.lowercase()
         return when {
+            // A revoked session says nothing about the message: tell the user to log in again.
+            eu.kanade.tachiyomi.data.social.matrix.session.SessionHealthRules.classify(msg) ==
+                eu.kanade.tachiyomi.data.social.matrix.session.SessionHealth.Rejected ->
+                SocialError.Auth(eu.kanade.tachiyomi.data.social.matrix.AuthFailureReason.TOKEN_EXPIRED, msg)
             "unauthor" in lower || "forbidden" in lower -> SocialError.Permission(msg)
             "network" in lower || "timed out" in lower || "connect" in lower ->
                 SocialError.Network(transient = true, message = msg, cause = t)

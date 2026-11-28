@@ -15,6 +15,14 @@ class SessionHealthRulesTest {
     }
 
     @Test
+    fun `a revoked OAuth refresh token is a dead session`() {
+        // The message a tester's phone showed when sending (rotated refresh token no longer accepted).
+        val shown = "sendMessage failed: msg=failed to refresh token: Server returned error response: " +
+            "invalid_grant: The provided access grant is invalid, expired, or revoked."
+        assertEquals(SessionHealth.Rejected, SessionHealthRules.classify(shown))
+    }
+
+    @Test
     fun `a network failure is not a dead session`() {
         assertTrue(SessionHealthRules.classify("operation timed out") is SessionHealth.Unreachable)
         assertTrue(SessionHealthRules.classify("error sending request: dns error") is SessionHealth.Unreachable)
