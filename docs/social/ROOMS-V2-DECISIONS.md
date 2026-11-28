@@ -69,5 +69,12 @@ couple auteur/œuvre, un fil par épisode).
 Deux essais, avant tout le reste, sur deux comptes de test :
 1. **Partage d'historique** : un salon chiffré, un second compte invité après coup lit-il les anciens
    messages ? Le résultat décide du chiffrement du salon global.
+   - *Lu dans le SDK (28/11/2026)* : la bibliothèque native contient le partage de clés d'historique
+     (`m.room_key_bundle`, MSC4268) et `ClientBuilder.enableShareHistoryOnInvite(boolean)` est exposé
+     côté Kotlin. L'app ne l'appelle pas (`RustMatrixClientFactory.create`). Il reste à l'activer dans un
+     essai à deux comptes pour voir si l'invité lit l'historique.
+   - *À savoir avant de l'activer pour de bon* : l'option est globale au client. Elle transmettrait
+     l'historique à tout invité futur des salons de l'utilisateur dont la visibilité est « partagée »
+     (global, bibliothèque, activité), pas seulement du salon global. À trancher.
 2. **Fil sur un type d'événement personnalisé** : un fil dont la racine est `org.shiro.thread` (droits
    à 100) apparaît-il dans `threadListService()` et dans la timeline du fil, et un ami peut-il y répondre ?
