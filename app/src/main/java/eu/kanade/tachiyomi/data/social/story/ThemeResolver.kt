@@ -72,7 +72,7 @@ class ThemeResolver(
 ) {
 
     suspend fun resolve(ref: ThemeRef): ThemePlayback = coroutineScope {
-        val details = async { withTimeoutOrNull(TIMEOUT_MS) { animeThemes.fetchTheme(ref.themeId) } }
+        val details = async { withTimeoutOrNull(TIMEOUT_MS) { animeThemes.fetchTheme(ref.anilistId, ref.themeId) } }
         val media = async { withTimeoutOrNull(TIMEOUT_MS) { anilistMedia(ref.anilistId) } }
         val theme = details.await()
         val aniList = media.await()
