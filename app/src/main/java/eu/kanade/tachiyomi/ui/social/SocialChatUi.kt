@@ -275,6 +275,12 @@ internal data class ChatBubbleContent(
     val image: eu.kanade.tachiyomi.data.social.matrix.ChatMedia? = null,
     /** Image still being sent: shown from the local bytes. */
     val pendingImage: PickedImage? = null,
+    /** "Ép. 7": the episode or chapter a message of a work thread is about. */
+    val episodeLabel: String? = null,
+    /** The message is about an episode the reader has not seen: hidden until touched. */
+    val spoilerHidden: Boolean = false,
+    /** Works named with `#` in the text. */
+    val mentions: List<eu.kanade.tachiyomi.data.social.home.WorkMention> = emptyList(),
 )
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -300,8 +306,11 @@ internal fun ChatBubble(
     onLongPress: (() -> Unit)?,
     onReaction: ((String) -> Unit)?,
     onRetry: (() -> Unit)? = null,
+    onOpenMention: (eu.kanade.tachiyomi.data.social.home.WorkMention) -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
+    var revealed by remember(content) { mutableStateOf(false) }
+    val hidden = content.spoilerHidden && !revealed
     val scope = rememberCoroutineScope()
     val offset = remember { Animatable(0f) }
     val density = LocalDensity.current
@@ -415,37 +424,62 @@ internal fun ChatBubble(
                             )
                         }
 
-                        content.replyTarget?.let { target ->
-                            ChatReplyQuote(
-                                target = target,
-                                participants = participants,
-                                onClick = { onJumpTo(target.eventId) },
-                            )
-                        }
-
-                        if (content.image != null || content.pendingImage != null) {
-                            ChatImage(media = content.image, local = content.pendingImage)
-                        }
-
-                        content.moments.forEach { moment ->
-                            ChatMomentCard(
-                                medium = medium,
-                                episode = moment.episode,
-                                position = moment.position,
-                                posterUrl = posterUrl,
-                                onOpen = onOpenMoment,
-                            )
-                        }
-
-                        if (content.text.isNotBlank()) {
+                        content.episodeLabel?.let { label ->
                             Text(
-                                text = content.text,
-                                fontSize = 15.sp,
-                                lineHeight = 21.sp,
-                                modifier = Modifier.padding(
-                                    top = if (content.moments.isNotEmpty() || content.replyTarget != null || content.image != null || content.pendingImage != null) 6.dp else 0.dp,
-                                ),
+                                text = label,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(bottom = 2.dp),
                             )
+                        }
+
+                        if (hidden) {
+                            SpoilerChip(label = content.episodeLabel ?: "épisode à voir", onReveal = { revealed = true })
+                        } else {
+                            content.replyTarget?.let { target ->
+                                ChatReplyQuote(
+                                    target = target,
+                                    participants = participants,
+                                    onClick = { onJumpTo(target.eventId) },
+                                )
+                            }
+
+                            if (content.image != null || content.pendingImage != null) {
+                                ChatImage(media = content.image, local = content.pendingImage)
+                            }
+
+                            content.moments.forEach { moment ->
+                                ChatMomentCard(
+                                    medium = medium,
+                                    episode = moment.episode,
+                                    position = moment.position,
+                                    posterUrl = posterUrl,
+                                    onOpen = onOpenMoment,
+                                )
+                            }
+
+                            if (content.text.isNotBlank()) {
+                                val gap = if (content.moments.isNotEmpty() || content.replyTarget != null || content.image != null || content.pendingImage != null) 6.dp else 0.dp
+                                if (content.mentions.isEmpty()) {
+                                    Text(
+                                        text = content.text,
+                                        fontSize = 15.sp,
+                                        lineHeight = 21.sp,
+                                        modifier = Modifier.padding(top = gap),
+                                    )
+                                } else {
+                                    MentionText(
+                                        text = content.text,
+                                        mentions = content.mentions,
+                                        onOpenMention = onOpenMention,
+                                        modifier = Modifier.padding(top = gap),
+                                    )
+                                }
+                            }
+                            if (content.mentions.isNotEmpty()) {
+                                MentionCards(content.mentions, onOpenMention, Modifier.padding(top = 6.dp))
+                            }
                         }
 
                         Row(
@@ -807,10 +841,16 @@ internal fun ChatComposer(
     onTimecodeRequest: () -> Unit,
     onTyping: () -> Unit,
     onAttach: () -> Unit,
-    onSend: (String) -> Unit,
+    onSend: (String, List<eu.kanade.tachiyomi.data.social.home.WorkMention>) -> Unit,
+    /** Works proposed after a `#`; none by default. */
+    mentionSource: (String) -> List<eu.kanade.tachiyomi.data.social.home.WorkMention> = { emptyList() },
+    showCommands: Boolean = true,
+    showAttach: Boolean = true,
 ) {
     val context = LocalContext.current
     var draft by remember(draftKey) { mutableStateOf(loadDraft(context, draftKey)) }
+    var mentions by remember(draftKey) { mutableStateOf<List<eu.kanade.tachiyomi.data.social.home.WorkMention>>(emptyList()) }
+    val mentionQuery = eu.kanade.tachiyomi.data.social.home.WorkMentions.activeQuery(draft, draft.length)
     val canSend = draft.isNotBlank() || chips.isNotEmpty()
 
     Column(
@@ -860,6 +900,18 @@ internal fun ChatComposer(
             }
         }
 
+        if (mentionQuery != null) {
+            MentionSuggestions(
+                suggestions = remember(mentionQuery.text) { mentionSource(mentionQuery.text) },
+                onPick = { work ->
+                    val (next, _) = eu.kanade.tachiyomi.data.social.home.WorkMentions.apply(draft, draft.length, mentionQuery, work)
+                    draft = next
+                    saveDraft(context, draftKey, next)
+                    mentions = mentions + work
+                },
+            )
+        }
+
         Row(verticalAlignment = Alignment.Bottom) {
             Surface(
                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
@@ -870,8 +922,12 @@ internal fun ChatComposer(
                     modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.Bottom,
                 ) {
-                    IconButton(onClick = onCommands) {
-                        Icon(Icons.Default.Add, contentDescription = "Commandes", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (showCommands) {
+                        IconButton(onClick = onCommands) {
+                            Icon(Icons.Default.Add, contentDescription = "Commandes", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    } else {
+                        Spacer(Modifier.width(10.dp))
                     }
                     Box(Modifier.weight(1f).padding(end = 4.dp)) {
                         if (draft.isEmpty()) {
@@ -907,12 +963,14 @@ internal fun ChatComposer(
                             maxLines = 6,
                         )
                     }
-                    IconButton(onClick = onAttach) {
-                        Icon(
-                            Icons.Outlined.Image,
-                            contentDescription = "Image ou GIF",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    if (showAttach) {
+                        IconButton(onClick = onAttach) {
+                            Icon(
+                                Icons.Outlined.Image,
+                                contentDescription = "Image ou GIF",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
@@ -927,8 +985,9 @@ internal fun ChatComposer(
                     .scale(sendScale)
                     .clip(CircleShape)
                     .clickable(enabled = canSend) {
-                        onSend(draft)
+                        onSend(draft, eu.kanade.tachiyomi.data.social.home.WorkMentions.stillPresent(draft, mentions))
                         draft = ""
+                        mentions = emptyList()
                         saveDraft(context, draftKey, "")
                     },
             ) {

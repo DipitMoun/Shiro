@@ -78,3 +78,29 @@ Deux essais, avant tout le reste, sur deux comptes de test :
      (global, bibliothèque, activité), pas seulement du salon global. À trancher.
 2. **Fil sur un type d'événement personnalisé** : un fil dont la racine est `org.shiro.thread` (droits
    à 100) apparaît-il dans `threadListService()` et dans la timeline du fil, et un ami peut-il y répondre ?
+
+## Réalisé dans la 0.22.0 (28/11/2026) et écarts avec ce qui précède
+
+Tout est codé et compile ; les tests unitaires passent (dont les codecs, les mentions, la règle de flou, les
+relations de fil). **Rien n'a été essayé avec deux comptes réels** : le comportement sur Matrix (création des
+salons, partage d'historique, lecture des fils) reste à vérifier sur téléphone.
+
+Écarts :
+- **Racine d'un fil** : c'est un message ordinaire (`m.room.message`) portant le marqueur `org.shiro.thread`
+  et dont le corps est `Fil · <titre> · <id de l'œuvre>`, pas un événement de type personnalisé réservé par
+  les niveaux de droits. La règle « seul le propriétaire crée un fil » est donc tenue **par les lecteurs** :
+  une racine postée par quelqu'un d'autre que le propriétaire du salon est ignorée. Raison : la lecture des
+  fils sur une racine personnalisée n'était pas fiable dans ce SDK (voir le commentaire de
+  `RustThreadTimelineSource`), alors que les messages ordinaires marchent. À reprendre si on veut la garantie
+  côté serveur.
+- **Messages d'un fil** : envoyés à la main en événements bruts avec la relation `m.thread` (comme l'activité,
+  les stories et la bibliothèque), pas par une timeline en focus fil. Pas d'écho local : le message apparaît
+  dans une bulle « en cours » puis est remplacé quand le salon le renvoie.
+- **Images** : seulement dans la discussion du salon, pas dans un fil.
+- **Ami qui cite un message dans un fil** : la citation n'est pas gardée (un message d'un fil porte le numéro
+  d'épisode, ce qui passe par l'envoi brut).
+- **Miniatures de covers locales** : non faites. Une œuvre sans adresse web n'a pas de cover dans la
+  bibliothèque partagée (bloc uni).
+- **Partage d'historique** : `enableShareHistoryOnInvite(true)` est activé pour tout le client (voir plus haut
+  la réserve sur les autres salons à historique partagé).
+- **Anciens salons** : quittés une fois, après la création du salon global, et les liens locaux effacés.

@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.ui.social
 
+import eu.kanade.tachiyomi.data.social.matrix.SocialRoomKey
+import eu.kanade.tachiyomi.data.social.identity.EpisodeKey
 import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import eu.kanade.tachiyomi.BuildConfig
@@ -53,6 +55,8 @@ class SocialChatScreenModel(
     private val avatarLoader: SocialAvatarLoader = Injekt.get(),
     private val friendStore: SocialFriendStore = Injekt.get(),
     private val inviteAccepter: SocialFriendInviteAccepter = Injekt.get(),
+    private val subscriptions: eu.kanade.tachiyomi.data.social.home.ThreadSubscriptions = Injekt.get(),
+    private val library: eu.kanade.tachiyomi.data.social.home.LibraryRoomService = Injekt.get(),
 ) : ScreenModel {
 
     private val controller = SocialOverlayController(
@@ -82,8 +86,9 @@ class SocialChatScreenModel(
     private var lastReadEventId: String? = null
     private var lastTypingSentAt = 0L
 
-    private var ensuredRoomForWork = false
-    private var ensuredRoomId: String? = null
+    /** The threads found for the open work (own and friends), with where each one lives. */
+    private val threadInfo = mutableMapOf<ThreadRef, eu.kanade.tachiyomi.data.social.matrix.catalog.DiscoveredThread>()
+    private var selfMxid: String? = null
 
     init {
         controller.connect()
@@ -96,54 +101,81 @@ class SocialChatScreenModel(
         }
     }
 
+    /**
+     * Opens the chat of a work: the thread of the work in the user's home room and in the rooms of
+     * the friends who have one. The user's own thread is created on the first message, not on open.
+     */
     fun selectWork(
         context: SocialChatContext,
         selfMxid: String,
         selfDisplayName: String?,
     ) {
+        this.selfMxid = selfMxid
         screenModelScope.launch {
-            logcat(LogPriority.ERROR) { "SWITCH model.selectWork: work=${context.work.id.value}" }
             controller.prepareWork()
-            val roomId = ensureRoom(context, selfMxid, selfDisplayName) ?: return@launch
-            controller.openRoom(roomId, selfMxid)
-            refreshFriends(context)
+            runCatching { inviteAccepter.acceptInvitesFromFriends() }
+            reloadThreads(context, selfMxid)
         }
     }
 
-    /** Opens the exact room carried by a notification, without ensuring a new one. */
-    fun openRoomDirect(
-        roomId: String,
-        authorMxid: String,
-        context: SocialChatContext,
-    ) {
-        screenModelScope.launch {
-            controller.prepareWork()
-            controller.openRoom(roomId, authorMxid)
-            refreshFriends(context)
+    private suspend fun reloadThreads(context: SocialChatContext, selfMxid: String) {
+        val discovered = (catalog.discover(context.work, EpisodeKey.MAIN, selfMxid) as? SocialResult.Success)
+            ?.value.orEmpty()
+        threadInfo.clear()
+        discovered.forEach { threadInfo[it.ref] = it }
+        val descriptors = discovered.map {
+            eu.kanade.tachiyomi.ui.social.overlay.SocialThreadDescriptor(it.ref, it.displayName, it.isOwn)
         }
+        val selected = descriptors.firstOrNull { it.isOwn }?.ref ?: descriptors.firstOrNull()?.ref
+        controller.openDiscovered(descriptors, selected)
+        refreshFriends(context, discovered)
     }
 
+    /** Writes in the selected thread; with none yet, the user's own is opened first. */
     fun send(
         text: String,
         positions: List<Long>,
         episode: SocialChatEpisode,
         context: SocialChatContext,
         inReplyToEventId: String? = null,
+        mentions: List<eu.kanade.tachiyomi.data.social.home.WorkMention> = emptyList(),
     ) {
         val body = text.trim()
         if (body.isEmpty() && positions.isEmpty()) return
         screenModelScope.launch {
+            val target = sendTarget(context) ?: return@launch
+            val present = eu.kanade.tachiyomi.data.social.home.WorkMentions.stillPresent(body, mentions)
             if (positions.isEmpty()) {
-                controller.reply(body, inReplyToEventId)
+                controller.replyInThread(target.roomId, target.threadRootEventId, body, episode.number, present, inReplyToEventId)
             } else {
-                controller.publish(
-                    buildMomentPayload(
-                        context = context,
-                        episode = episode,
-                        note = body,
-                        positions = positions,
-                    ),
+                controller.publishInThread(
+                    target.roomId,
+                    target.threadRootEventId,
+                    buildMomentPayload(context = context, episode = episode, note = body, positions = positions),
                 )
+            }
+            // Whoever writes in a thread is told about its next messages.
+            subscriptions.subscribe(target.roomId, target.threadRootEventId)
+        }
+    }
+
+    private suspend fun sendTarget(context: SocialChatContext): eu.kanade.tachiyomi.data.social.matrix.catalog.DiscoveredThread? {
+        val self = selfMxid ?: return null
+        controller.state.value.thread?.let { selected -> threadInfo[selected]?.let { return it } }
+        val created = roomService.ensureThreadRoot(
+            roomKey = SocialRoomKey(authorMxid = self, workId = context.work.id),
+            episodeKey = "MAIN",
+            workTitle = context.title,
+            medium = if (context.medium == SocialChatMedium.MANGA) "manga" else "anime",
+        )
+        return when (created) {
+            is SocialResult.Success -> {
+                reloadThreads(context, self)
+                threadInfo.values.firstOrNull { it.isOwn }
+            }
+            is SocialResult.Failure -> {
+                controller.reportError(created.error)
+                null
             }
         }
     }
@@ -226,20 +258,16 @@ class SocialChatScreenModel(
         screenModelScope.launch { controller.react(eventId, key) }
     }
 
-    /** Switches the chat view to the flat room of [participant]. */
+    /** Works to propose after a `#`: the user library and the friends. */
+    fun suggest(query: String): List<eu.kanade.tachiyomi.data.social.home.WorkMention> = library.search(query)
+
+    /** Switches the chat view to the thread [participant] has for this work. */
     fun selectSalon(participant: SocialChatFriend, context: SocialChatContext) {
-        screenModelScope.launch {
-            val result = catalog.discoverRoomsFor(participant.mxid)
-            val room = (result as? SocialResult.Success)
-                ?.value
-                ?.firstOrNull { it.workId == context.work.id }
-            if (room != null) {
-                logcat(LogPriority.ERROR) { "SWITCH room: ${participant.mxid} -> ${room.roomId}" }
-                controller.openRoom(room.roomId, participant.mxid)
-            } else {
-                logcat(LogPriority.ERROR) { "SWITCH room: ${participant.mxid} ABSENT" }
-                controller.reportError(SocialError.Unknown("Pas encore de salon pour ${participant.name}"))
-            }
+        val ref = threadInfo.keys.firstOrNull { it.authorMxid == participant.mxid }
+        if (ref != null) {
+            controller.selectThread(ref)
+        } else {
+            controller.reportError(SocialError.Unknown("Pas encore de fil chez ${participant.name} pour cette œuvre"))
         }
     }
 
@@ -249,26 +277,22 @@ class SocialChatScreenModel(
         controller.selectThread(ref)
     }
 
-    private suspend fun refreshFriends(context: SocialChatContext) {
+    private suspend fun refreshFriends(
+        context: SocialChatContext,
+        discovered: List<eu.kanade.tachiyomi.data.social.matrix.catalog.DiscoveredThread>,
+    ) {
         if (_selfAvatar.value == null) {
             _selfAvatar.value = avatarLoader.loadOwnAvatar()
         }
-        val friends = mutableListOf<SocialChatFriend>()
-        friendStore.friends.value.forEach { record ->
-            val name = record.displayName
-                ?: record.mxid.substringBefore(':').removePrefix("@")
-            val avatar = avatarLoader.loadProfileAvatar(record.mxid)
-            val rooms = catalog.discoverRoomsFor(record.mxid)
-            val hasRoom = rooms is SocialResult.Success &&
-                rooms.value.any { it.workId == context.work.id }
-            friends += SocialChatFriend(
+        _friends.value = friendStore.friends.value.map { record ->
+            SocialChatFriend(
                 mxid = record.mxid,
-                name = name,
-                avatarBytes = avatar,
-                hasRoom = hasRoom,
+                name = record.displayName ?: record.mxid.substringBefore(':').removePrefix("@"),
+                avatarBytes = avatarLoader.loadProfileAvatar(record.mxid),
+                // A friend has a thread for this work when their home room holds one.
+                hasRoom = discovered.any { it.ref.authorMxid == record.mxid },
             )
         }
-        _friends.value = friends
     }
 
     private fun buildMomentPayload(
@@ -339,32 +363,6 @@ class SocialChatScreenModel(
             capturedAt = Instant.now().toString(),
             client = MomentClient("Shiro", BuildConfig.VERSION_NAME),
         )
-    }
-
-    private suspend fun ensureRoom(
-        context: SocialChatContext,
-        selfMxid: String,
-        selfDisplayName: String?,
-    ): String? {
-        if (ensuredRoomForWork) return ensuredRoomId
-        val result = roomService.ensureRoom(
-            authorMxid = selfMxid,
-            authorDisplayName = selfDisplayName,
-            selfMxid = selfMxid,
-            work = context.work,
-            friends = friendStore.asAudienceFriends(),
-        )
-        return when (result) {
-            is SocialResult.Success -> {
-                ensuredRoomForWork = true
-                ensuredRoomId = result.value.roomId
-                result.value.roomId
-            }
-            is SocialResult.Failure -> {
-                controller.reportError(result.error)
-                null
-            }
-        }
     }
 
     private companion object {

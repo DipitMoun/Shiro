@@ -292,8 +292,21 @@ class RustThreadTimelineSource(
             events[mapped.eventId] = mapped
         }
 
+        private fun isThreadReply(type: String, rawJson: String): Boolean {
+            if (type != "m.room.message") return false
+            return runCatching {
+                json.parseToJsonElement(eventContent(rawJson))
+                    .jsonObject["m.relates_to"]
+                    ?.jsonObject
+                    ?.get("rel_type")
+                    ?.jsonPrimitive
+                    ?.contentOrNull == "m.thread"
+            }.getOrDefault(false)
+        }
+
         private fun belongsToObservedThread(eventId: String, type: String, rawJson: String): Boolean {
-            if (!strictThreadFilter) return true
+            // The main conversation of a room leaves out what is said inside the work threads.
+            if (!strictThreadFilter) return !isThreadReply(type, rawJson)
             if (type != "m.room.message") return true
             if (eventId == threadRootEventId) return true
             val relatedEventId = runCatching {

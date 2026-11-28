@@ -30,6 +30,8 @@ interface MatrixRoomTransport {
         topic: String,
         initialStateJson: String,
         invitees: List<String>,
+        /** Only the owner can send events in the room (the library room). */
+        readOnlyForMembers: Boolean = false,
     ): SocialResult<String>
 
     /**

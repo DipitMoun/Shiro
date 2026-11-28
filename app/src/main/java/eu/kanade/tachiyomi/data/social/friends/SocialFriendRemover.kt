@@ -37,7 +37,10 @@ class SocialFriendRemover(
         try {
             for (room in client.rooms()) {
                 val topic = room.topic().orEmpty()
-                val ownerMxid = SocialRoomKey.parseTopic(topic)?.authorMxid
+                val ownerMxid = eu.kanade.tachiyomi.data.social.home.HomeTopics.homeOwner(topic)
+                    ?: eu.kanade.tachiyomi.data.social.home.HomeTopics.libraryOwner(topic)
+                    ?: eu.kanade.tachiyomi.data.social.story.StoryRoomCodec.ownerOf(topic)
+                    ?: SocialRoomKey.parseTopic(topic)?.authorMxid
                     ?: SocialActivityCodec.ownerOf(topic)
                 val removed = runCatching {
                     when (room.membership()) {

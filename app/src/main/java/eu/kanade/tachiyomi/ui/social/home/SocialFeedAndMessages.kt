@@ -201,43 +201,21 @@ private fun SmallAvatar(mxid: String) {
 }
 
 /**
- * Messages: every work conversation, newest first, with unread counts. Reading is cheap
- * (local room list), so it simply refreshes while visible.
+ * Messages: the home rooms, newest first, with unread counts: your own and your friends'. Reading is
+ * cheap (local room list), so it simply refreshes while visible.
  */
 @Composable
 internal fun MessagesContent(contentPadding: PaddingValues) {
     val navigator = LocalNavigator.currentOrThrow
     val inbox = remember { Injekt.get<SocialInbox>() }
     val conversations by inbox.conversations.collectAsStateWithLifecycle()
-    var library by remember { mutableStateOf<List<Anime>>(emptyList()) }
-    var mangaLibrary by remember { mutableStateOf<List<Manga>>(emptyList()) }
 
     LaunchedEffect(Unit) {
-        library = runCatching { Injekt.get<GetAnimeFavorites>().await() }.getOrDefault(emptyList())
-        mangaLibrary = runCatching { Injekt.get<GetMangaFavorites>().await() }.getOrDefault(emptyList())
         while (true) {
             inbox.refresh()
             delay(REFRESH_MS)
         }
     }
-
-    val localByWorkId = remember(library) {
-        library.associateBy { WorkId.localStable(it.source, it.url).toString() }
-    }
-
-    fun localAnimeFor(conversation: SocialConversation): Anime? =
-        localByWorkId[conversation.roomKey.workId.toString()]
-            ?: SocialWorkMatching.extractTitle(conversation.title)
-                ?.let { title -> SocialWorkMatching.matchTitle(title, library) { it.title } }
-
-    val localMangaByWorkId = remember(mangaLibrary) {
-        mangaLibrary.associateBy { WorkId.localStable(it.source, it.url).toString() }
-    }
-
-    fun localMangaFor(conversation: SocialConversation): Manga? =
-        localMangaByWorkId[conversation.roomKey.workId.toString()]
-            ?: SocialWorkMatching.extractTitle(conversation.title)
-                ?.let { title -> SocialWorkMatching.matchTitle(title, mangaLibrary) { it.title } }
 
     val list = conversations
     when {
@@ -264,10 +242,10 @@ internal fun MessagesContent(contentPadding: PaddingValues) {
                 modifier = Modifier.size(56.dp),
             )
             Spacer(Modifier.height(12.dp))
-            Text("Aucune conversation", style = MaterialTheme.typography.titleMedium)
+            Text("Aucun salon", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "Ouvre le chat d'une œuvre depuis sa fiche pour discuter avec tes amis.",
+                text = "Ton salon et ceux de tes amis apparaissent ici. Ajoute des amis pour discuter avec eux.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -280,37 +258,13 @@ internal fun MessagesContent(contentPadding: PaddingValues) {
             ),
         ) {
             items(list, key = { it.roomId }) { conversation ->
-                val local = localAnimeFor(conversation)
-                // A manga conversation finds its manga in the library the same way.
-                val localManga = if (local == null) localMangaFor(conversation) else null
                 ConversationRow(
                     conversation = conversation,
-                    coverUrl = local?.asAnimeCover() ?: localManga?.asMangaCover(),
                     onClick = {
-                        val title = SocialWorkMatching.extractTitle(conversation.title) ?: conversation.title
-                        val workId = conversation.roomKey.workId
                         navigator.push(
-                            SocialChatScreen(
-                                SocialChatContext(
-                                    animeId = local?.id ?: localManga?.id ?: 0L,
-                                    work = WorkIdentity(
-                                        id = workId,
-                                        ids = mapOf(workId.scheme.wireName to workId.remoteId),
-                                        title = title,
-                                        legacyId = workId,
-                                        addedAt = null,
-                                    ),
-                                    title = title,
-                                    posterUrl = local?.thumbnailUrl ?: localManga?.thumbnailUrl,
-                                    episodes = emptyList(),
-                                    initialRoomId = conversation.roomId,
-                                    initialAuthorMxid = conversation.roomKey.authorMxid,
-                                    medium = if (localManga != null) {
-                                        eu.kanade.tachiyomi.ui.social.SocialChatMedium.MANGA
-                                    } else {
-                                        eu.kanade.tachiyomi.ui.social.SocialChatMedium.ANIME
-                                    },
-                                ),
+                            HomeRoomScreen(
+                                roomId = conversation.roomId,
+                                ownerMxid = conversation.ownerMxid,
                             ),
                         )
                     },
@@ -321,12 +275,15 @@ internal fun MessagesContent(contentPadding: PaddingValues) {
 }
 
 @Composable
-private fun ConversationRow(conversation: SocialConversation, coverUrl: Any?, onClick: () -> Unit) {
+private fun ConversationRow(conversation: SocialConversation, onClick: () -> Unit) {
     val unread = conversation.unreadCount > 0
-    val title = SocialWorkMatching.extractTitle(conversation.title) ?: conversation.title
-    val owner = conversation.roomKey.authorMxid
+    val owner = conversation.ownerMxid
     val sender = conversation.lastSenderName
         ?: conversation.lastSenderMxid?.let(::shortHandle)
+    val avatarLoader = remember { Injekt.get<SocialAvatarLoader>() }
+    val avatar by produceState<ImageBitmap?>(null, owner) {
+        value = avatarLoader.loadProfileAvatar(owner, 120)?.let(::decodeAvatar)
+    }
 
     Row(
         modifier = Modifier
@@ -335,12 +292,12 @@ private fun ConversationRow(conversation: SocialConversation, coverUrl: Any?, on
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Cover(model = coverUrl, width = 44)
+        Avatar(bitmap = avatar, size = 48.dp)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = title,
+                    text = conversation.title,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = if (unread) FontWeight.Bold else FontWeight.Medium,
                     maxLines = 1,
@@ -354,12 +311,6 @@ private fun ConversationRow(conversation: SocialConversation, coverUrl: Any?, on
                     color = if (unread) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Text(
-                text = "Salon de ${shortHandle(owner)}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
             Spacer(Modifier.height(2.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(

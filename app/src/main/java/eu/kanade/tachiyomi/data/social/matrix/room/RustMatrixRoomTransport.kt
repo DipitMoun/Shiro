@@ -37,6 +37,7 @@ class RustMatrixRoomTransport(
         topic: String,
         initialStateJson: String,
         invitees: List<String>,
+        readOnlyForMembers: Boolean,
     ): SocialResult<String> {
         val client = clientProvider() ?: return notAuthenticated()
 
@@ -50,7 +51,7 @@ class RustMatrixRoomTransport(
                 preset = RoomPreset.PRIVATE_CHAT,
                 invite = invitees,
                 avatar = null,
-                powerLevelContentOverride = defaultPowerLevels(),
+                powerLevelContentOverride = defaultPowerLevels(readOnlyForMembers),
                 joinRuleOverride = JoinRule.Invite,
                 historyVisibilityOverride = RoomHistoryVisibility.Shared,
                 canonicalAlias = null,
@@ -214,9 +215,9 @@ class RustMatrixRoomTransport(
         SocialError.Auth(AuthFailureReason.NOT_ALLOWED, "No Matrix session active"),
     )
 
-    private fun defaultPowerLevels(): PowerLevels = PowerLevels(
+    private fun defaultPowerLevels(readOnlyForMembers: Boolean = false): PowerLevels = PowerLevels(
         usersDefault = 0,
-        eventsDefault = 0,
+        eventsDefault = if (readOnlyForMembers) 100 else 0,
         stateDefault = 50,
         ban = 50,
         kick = 50,

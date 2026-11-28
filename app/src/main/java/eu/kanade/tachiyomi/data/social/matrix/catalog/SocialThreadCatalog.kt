@@ -5,17 +5,12 @@ import eu.kanade.tachiyomi.data.social.identity.WorkIdentity
 import eu.kanade.tachiyomi.data.social.matrix.AuthFailureReason
 import eu.kanade.tachiyomi.data.social.matrix.SocialError
 import eu.kanade.tachiyomi.data.social.matrix.SocialResult
-import eu.kanade.tachiyomi.data.social.matrix.SocialRoomKey
-import eu.kanade.tachiyomi.data.social.matrix.SocialSchemaKeys
-import eu.kanade.tachiyomi.data.social.matrix.SocialThreadKey
 import eu.kanade.tachiyomi.data.social.matrix.ThreadRef
-import eu.kanade.tachiyomi.data.social.matrix.room.RoomBindingStore
+import eu.kanade.tachiyomi.data.social.home.HomeRoomService
+import eu.kanade.tachiyomi.data.social.home.HomeThreads
+import eu.kanade.tachiyomi.data.social.home.HomeTopics
 import kotlinx.coroutines.CancellationException
 import org.matrix.rustcomponents.sdk.Client
-import org.matrix.rustcomponents.sdk.Membership
-import org.matrix.rustcomponents.sdk.MsgLikeKind
-import org.matrix.rustcomponents.sdk.Room
-import org.matrix.rustcomponents.sdk.TimelineItemContent
 
 /** One author thread that the current account can read for a work + episode. */
 data class DiscoveredThread(
@@ -54,16 +49,14 @@ interface SocialThreadCatalog {
     suspend fun discoverRoomsFor(authorMxid: String): SocialResult<List<AuthorRoom>>}
 
 /**
- * Production catalog backed by the joined Matrix rooms.
- *
- * Discovery is deliberately conservative: a room is included only when its
- * topic is the exact `Shiro · <workId> · fil de <owner>` form, its membership is
- * joined, and a matching episode thread root is either bound locally or visible
- * through the SDK thread list. Rooms that do not match are ignored.
+ * Production catalog backed by the home rooms. A friend thread for a work is found in their home
+ * room (see [HomeThreads]); the room and thread bindings are made here so [ThreadRef] stays usable
+ * by the existing [eu.kanade.tachiyomi.data.social.matrix.SocialThreadRepository].
  */
-class RustSocialThreadCatalog(
+class HomeSocialThreadCatalog(
+    private val homes: HomeRoomService,
+    private val threads: HomeThreads,
     private val clientProvider: () -> Client?,
-    private val bindings: RoomBindingStore,
 ) : SocialThreadCatalog {
 
     override suspend fun discover(
@@ -74,154 +67,45 @@ class RustSocialThreadCatalog(
         val client = clientProvider() ?: return SocialResult.Failure(
             SocialError.Auth(AuthFailureReason.NOT_ALLOWED, "No Matrix session active"),
         )
-
-        val rooms = try {
-            client.rooms()
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (t: Throwable) {
-            return SocialResult.Failure(SocialError.Unknown("rooms() failed: ${t.message}", t))
-        }
-
         val discovered = mutableListOf<DiscoveredThread>()
-        for (room in rooms) {
-            val info = try {
-                room.roomInfo()
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (t: Throwable) {
-                android.util.Log.w("SocialCatalog", "roomInfo failed for ${room.id()}: ${t.message}")
-                continue
-            }
-            if (info.membership != Membership.JOINED) continue
-
-            val roomKey = SocialRoomKey.parseTopic(info.topic ?: continue) ?: continue
-            if (roomKey.workId != work.id) continue
-
-            val threadKey = SocialThreadKey(roomKey, episodeKey)
-            val rootId = resolveRoot(room, threadKey)
-            if (rootId == null) {
-                android.util.Log.d(
-                    "SocialCatalog",
-                    "no ${episodeKey.value} thread in ${roomKey.value}",
-                )
-                continue
-            }
-
-            val displayName = try {
-                room.memberDisplayName(roomKey.authorMxid)
+        for (owner in homes.homes.value.keys) {
+            val thread = try {
+                threads.find(owner, work.id)
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (t: Throwable) {
                 null
-            } ?: roomKey.authorMxid.substringBefore(':').removePrefix("@")
-            val avatarUrl = try {
-                room.memberAvatarUrl(roomKey.authorMxid)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (t: Throwable) {
-                null
-            }
-
+            } ?: continue
+            threads.bind(thread)
+            val room = runCatching { client.getRoom(thread.roomId) }.getOrNull()
+            val displayName = runCatching { room?.memberDisplayName(owner) }.getOrNull()
+                ?: owner.substringBefore(':').removePrefix("@")
+            val avatarUrl = runCatching { room?.memberAvatarUrl(owner) }.getOrNull()
             discovered += DiscoveredThread(
-                ref = ThreadRef(roomKey.authorMxid, roomKey.workId, episodeKey),
+                // One thread per work: the episode is a tag on the messages, not part of the thread.
+                ref = ThreadRef(owner, work.id, EpisodeKey.MAIN),
                 displayName = displayName,
                 avatarUrl = avatarUrl,
-                roomId = room.id(),
-                threadRootEventId = rootId,
-                isOwn = roomKey.authorMxid == selfMxid,
+                roomId = thread.roomId,
+                threadRootEventId = thread.rootEventId,
+                isOwn = owner == selfMxid,
             )
         }
-
         return SocialResult.Success(discovered)
     }
 
     override suspend fun discoverRoomsFor(authorMxid: String): SocialResult<List<AuthorRoom>> {
-        val client = clientProvider() ?: return SocialResult.Failure(
-            SocialError.Auth(AuthFailureReason.NOT_ALLOWED, "No Matrix session active"),
-        )
-        val rooms = try {
-            client.rooms()
-        } catch (c: CancellationException) {
-            throw c
-        } catch (t: Throwable) {
-            return SocialResult.Failure(SocialError.Unknown("rooms() failed: ${t.message}", t))
+        if (clientProvider() == null) {
+            return SocialResult.Failure(SocialError.Auth(AuthFailureReason.NOT_ALLOWED, "No Matrix session active"))
         }
-        val out = mutableListOf<AuthorRoom>()
-        for (room in rooms) {
-            val info = try {
-                room.roomInfo()
-            } catch (c: CancellationException) {
-                throw c
-            } catch (t: Throwable) {
-                continue
-            }
-            if (info.membership != Membership.JOINED) continue
-            val topic = info.topic ?: continue
-            val roomKey = SocialRoomKey.parseTopic(topic) ?: continue
-            if (roomKey.authorMxid != authorMxid) continue
-            out += AuthorRoom(
-                roomId = room.id(),
-                roomName = room.displayName()?.takeIf { it.isNotBlank() } ?: roomKey.roomName(null, null),
-                workId = roomKey.workId,
-                topic = topic,
+        val out = threads.threadsOf(authorMxid).map { thread ->
+            AuthorRoom(
+                roomId = thread.roomId,
+                roomName = thread.title ?: thread.workId.value,
+                workId = thread.workId,
+                topic = HomeTopics.home(authorMxid),
             )
         }
         return SocialResult.Success(out)
-    }
-    private suspend fun resolveRoot(room: Room, threadKey: SocialThreadKey): String? {
-        when (val cached = bindings.resolveThreadRoot(threadKey)) {
-            is SocialResult.Success -> cached.value?.let { return it }
-            is SocialResult.Failure -> {
-                android.util.Log.w("SocialCatalog", "thread binding lookup failed: ${cached.error}")
-                return null
-            }
-        }
-
-        val service = try {
-            room.threadListService()
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (t: Throwable) {
-            android.util.Log.w("SocialCatalog", "threadListService failed: ${t.message}")
-            return null
-        }
-
-        return try {
-            service.paginate()
-            val rootId = service.items()
-                .asSequence()
-                .mapNotNull { it.rootEvent }
-                .firstOrNull { item -> item.matchesEpisode(threadKey.episodeKey) }
-                ?.eventId
-                ?: return null
-
-            when (val bound = bindings.bindThreadRoot(threadKey, rootId)) {
-                is SocialResult.Success -> rootId
-                is SocialResult.Failure -> {
-                    android.util.Log.w("SocialCatalog", "thread binding failed: ${bound.error}")
-                    null
-                }
-            }
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (t: Throwable) {
-            android.util.Log.w("SocialCatalog", "thread list failed: ${t.message}")
-            null
-        } finally {
-            try {
-                service.close()
-            } catch (_: Throwable) {
-                // Best effort: the SDK owns the native handle.
-            }
-        }
-    }
-
-    private fun org.matrix.rustcomponents.sdk.ThreadListItemEvent.matchesEpisode(
-        episodeKey: EpisodeKey,
-    ): Boolean {
-        val content = content as? TimelineItemContent.MsgLike ?: return false
-        val message = content.content.kind as? MsgLikeKind.Message ?: return false
-        return SocialSchemaKeys.threadRootEpisodeKey(message.content.body) == episodeKey
     }
 }

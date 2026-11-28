@@ -236,6 +236,8 @@ class ProjectingMomentRepository(
                 sentAt = Instant.ofEpochMilli(event.originServerTs),
                 body = body,
                 media = media,
+                episode = eu.kanade.tachiyomi.data.social.home.EpisodeTag.parse(content.toString()),
+                mentions = eu.kanade.tachiyomi.data.social.home.WorkMentions.parse(content.toString()),
                 inReplyToEventId = inReplyToId,
                 reactions = emptyList(),
                 deliveryState = DeliveryState.SENT,

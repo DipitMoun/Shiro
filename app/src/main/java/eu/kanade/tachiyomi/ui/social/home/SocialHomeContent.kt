@@ -303,6 +303,8 @@ private fun SignedInContent(
     val activityService = remember { Injekt.get<SocialActivityService>() }
     val storyService = remember { Injekt.get<eu.kanade.tachiyomi.data.social.story.SocialStoryService>() }
     val statusService = remember { Injekt.get<SocialStatusService>() }
+    val homeService = remember { Injekt.get<eu.kanade.tachiyomi.data.social.home.HomeRoomService>() }
+    val homeRooms by homeService.homes.collectAsStateWithLifecycle()
     val reels by storyService.reels.collectAsStateWithLifecycle()
     val statuses by statusService.statuses.collectAsStateWithLifecycle()
     val session = remember { Injekt.get<MatrixSessionManager>() }
@@ -323,6 +325,8 @@ private fun SignedInContent(
         inviteMonitor.refresh()
         activityService.start()
         activityService.refreshFeed()
+        homeService.start()
+        homeService.refresh()
         storyService.start()
         storyService.refresh()
         // The story rooms are known once the stories are read.
@@ -432,6 +436,15 @@ private fun SignedInContent(
                             reserveStatus = reserveStatus,
                             onStory = { navigator.push(StoryViewerScreen(friend.mxid)) },
                             onOpen = {
+                                val room = homeRooms[friend.mxid]
+                                if (room != null) {
+                                    navigator.push(HomeRoomScreen(room, friend.mxid, friend.displayName))
+                                } else {
+                                    onMessage("Son salon n'est pas encore prêt : il t'accepte, réessaie dans un instant")
+                                    scope.launch { homeService.refresh() }
+                                }
+                            },
+                            onLibrary = {
                                 navigator.push(
                                     FriendLibraryScreen(authorMxid = friend.mxid, displayName = friend.displayName),
                                 )
@@ -664,6 +677,7 @@ private fun FriendBubble(
     reserveStatus: Boolean,
     onStory: () -> Unit,
     onOpen: () -> Unit,
+    onLibrary: () -> Unit,
     onRemove: () -> Unit,
 ) {
     val avatarLoader = remember { Injekt.get<SocialAvatarLoader>() }
@@ -709,10 +723,17 @@ private fun FriendBubble(
         }
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
             DropdownMenuItem(
-                text = { Text("Voir sa bibliothèque") },
+                text = { Text("Ouvrir son salon") },
                 onClick = {
                     menuOpen = false
                     onOpen()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Voir sa bibliothèque") },
+                onClick = {
+                    menuOpen = false
+                    onLibrary()
                 },
             )
             DropdownMenuItem(

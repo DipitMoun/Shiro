@@ -45,7 +45,7 @@ import eu.kanade.tachiyomi.data.social.matrix.MatrixSessionManager
 import eu.kanade.tachiyomi.data.social.matrix.RustMatrixClientFactory
 import eu.kanade.tachiyomi.data.social.matrix.SocialCommandDispatcher
 import eu.kanade.tachiyomi.data.social.matrix.SocialThreadRepository
-import eu.kanade.tachiyomi.data.social.matrix.catalog.RustSocialThreadCatalog
+import eu.kanade.tachiyomi.data.social.matrix.catalog.HomeSocialThreadCatalog
 import eu.kanade.tachiyomi.data.social.matrix.catalog.SocialThreadCatalog
 import eu.kanade.tachiyomi.data.social.matrix.command.RustCommandDispatcher
 import eu.kanade.tachiyomi.data.social.matrix.directory.RustSocialUserDirectory
@@ -65,7 +65,9 @@ import eu.kanade.tachiyomi.data.social.matrix.room.PersistentRoomBindingStore
 import eu.kanade.tachiyomi.data.social.matrix.room.MatrixRoomTransport
 import eu.kanade.tachiyomi.data.social.matrix.room.RustMatrixRoomTransport
 import eu.kanade.tachiyomi.data.social.matrix.room.SocialRoomService
-import eu.kanade.tachiyomi.data.social.matrix.room.DefaultSocialRoomService
+import eu.kanade.tachiyomi.data.social.matrix.room.HomeBackedSocialRoomService
+import eu.kanade.tachiyomi.data.social.home.HomeRoomService
+import eu.kanade.tachiyomi.data.social.home.HomeThreads
 import eu.kanade.tachiyomi.data.social.matrix.room.RoomBindingStore
 import eu.kanade.tachiyomi.data.social.matrix.session.InMemorySessionCredentialStore
 import eu.kanade.tachiyomi.data.social.matrix.session.LocalSocialAccountDataCleaner
@@ -340,11 +342,13 @@ class AppModule(val app: Application) : InjektModule {
         addSingletonFactory<RoomBindingStore> { PersistentRoomBindingStore(app) }
         addSingletonFactory<SocialThreadCatalog> {
             val delegate = get<RustSessionDelegate>()
-            RustSocialThreadCatalog(
+            HomeSocialThreadCatalog(
+                homes = get<HomeRoomService>(),
+                threads = get<HomeThreads>(),
                 clientProvider = { delegate.clientOrNull() },
-                bindings = get<RoomBindingStore>(),
             )
         }
+        addSingletonFactory { eu.kanade.tachiyomi.data.social.home.ThreadSubscriptions(app) }
         addSingletonFactory<SocialFriendStore> {
             PersistentSocialFriendStore(app)
         }
@@ -379,11 +383,42 @@ class AppModule(val app: Application) : InjektModule {
             val delegate = get<RustSessionDelegate>()
             RustMatrixRoomTransport(clientProvider = { delegate.clientOrNull() })
         }
-        addSingletonFactory<SocialRoomService> {
-            DefaultSocialRoomService(
+        addSingletonFactory {
+            HomeRoomService(
+                context = app,
+                session = get<MatrixSessionManager>(),
                 transport = get<MatrixRoomTransport>(),
+                friends = get<SocialFriendStore>(),
                 bindings = get<RoomBindingStore>(),
-                sourceMemo = eu.kanade.tachiyomi.data.social.matrix.room.PrefsRoomSourceMemo(app),
+            )
+        }
+        addSingletonFactory {
+            HomeThreads(
+                session = get<MatrixSessionManager>(),
+                homes = get<HomeRoomService>(),
+                bindings = get<RoomBindingStore>(),
+                transport = get<MatrixRoomTransport>(),
+            )
+        }
+        addSingletonFactory {
+            eu.kanade.tachiyomi.data.social.home.LibraryRoomService(
+                context = app,
+                session = get<MatrixSessionManager>(),
+                homes = get<HomeRoomService>(),
+                friends = get<SocialFriendStore>(),
+                dispatcher = get<SocialCommandDispatcher>(),
+                transport = get<MatrixRoomTransport>(),
+                getLibraryAnime = get(),
+                getLibraryManga = get(),
+                multiSourceWorks = get(),
+            )
+        }
+        addSingletonFactory<SocialRoomService> {
+            HomeBackedSocialRoomService(
+                homes = get<HomeRoomService>(),
+                threads = get<HomeThreads>(),
+                bindings = get<RoomBindingStore>(),
+                session = get<MatrixSessionManager>(),
             )
         }
         addSingletonFactory {
@@ -392,7 +427,14 @@ class AppModule(val app: Application) : InjektModule {
         addSingletonFactory { SocialNotificationCursor(app) }
         addSingletonFactory { SocialOwnProfile(get<MatrixSessionManager>(), get<SocialAvatarLoader>()) }
         addSingletonFactory { SocialFriendRemover(get<MatrixSessionManager>(), get<SocialFriendStore>()) }
-        addSingletonFactory { SocialMessageNotifier(app, get<SocialNotificationCursor>(), get<SocialAvatarLoader>()) }
+        addSingletonFactory {
+            SocialMessageNotifier(
+                app,
+                get<SocialNotificationCursor>(),
+                get<SocialAvatarLoader>(),
+                get<eu.kanade.tachiyomi.data.social.home.ThreadSubscriptions>(),
+            )
+        }
         addSingletonFactory { SocialPushManager(app, get<MatrixSessionManager>(), get<PushRegistrar>()) }
         addSingletonFactory {
             SocialActivityService(
@@ -440,6 +482,8 @@ class AppModule(val app: Application) : InjektModule {
                 get<SocialMessageNotifier>(),
                 get<SocialActivityService>(),
                 get<eu.kanade.tachiyomi.data.social.matrix.sync.SocialStoryNotifier>(),
+                get<HomeRoomService>(),
+                get<eu.kanade.tachiyomi.data.social.home.LibraryRoomService>(),
             )
         }
         addSingletonFactory { SocialInbox(get<MatrixSessionManager>()) }

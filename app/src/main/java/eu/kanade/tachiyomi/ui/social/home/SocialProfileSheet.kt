@@ -24,6 +24,8 @@ import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.QrCode2
+import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -53,6 +55,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.tachiyomi.data.social.activity.SocialActivityService
 import eu.kanade.tachiyomi.data.social.matrix.MatrixSessionManager
 import eu.kanade.tachiyomi.data.social.matrix.SocialAccount
@@ -79,6 +82,8 @@ internal fun SocialProfileSheet(
     onMessage: (String) -> Unit,
 ) {
     val context = LocalContext.current
+    val navigator = cafe.adriel.voyager.navigator.LocalNavigator.currentOrThrow
+    val homeService = remember { Injekt.get<eu.kanade.tachiyomi.data.social.home.HomeRoomService>() }
     val scope = rememberCoroutineScope()
     val session = remember { Injekt.get<MatrixSessionManager>() }
     val ownProfile = remember { Injekt.get<SocialOwnProfile>() }
@@ -215,6 +220,31 @@ internal fun SocialProfileSheet(
                 subtitle = "Tes amis voient les œuvres que tu ajoutes",
                 onClick = { activityService.setShareEnabled(!shareEnabled) },
                 trailing = { Switch(checked = shareEnabled, onCheckedChange = activityService::setShareEnabled) },
+            )
+            SheetRow(
+                icon = Icons.AutoMirrored.Outlined.Chat,
+                title = "Mon salon",
+                subtitle = "Ta conversation avec tes amis, et tes fils d'œuvres",
+                onClick = {
+                    scope.launch {
+                        val room = homeService.ensureOwnHomeRoom()
+                        onDismiss()
+                        if (room != null) {
+                            navigator.push(HomeRoomScreen(room, account.userId, null))
+                        } else {
+                            onMessage("Ton salon n'est pas encore prêt, réessaie dans un instant")
+                        }
+                    }
+                },
+            )
+            SheetRow(
+                icon = Icons.Outlined.VideoLibrary,
+                title = "Ma bibliothèque partagée",
+                subtitle = "Choisis ce que tes amis voient de ta bibliothèque",
+                onClick = {
+                    onDismiss()
+                    navigator.push(SharedLibraryScreen())
+                },
             )
             SheetRow(
                 icon = Icons.Outlined.QrCode2,

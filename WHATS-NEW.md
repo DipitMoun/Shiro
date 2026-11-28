@@ -17,6 +17,45 @@ Dernière release publiée : 0.19.3 (code 136), le 25/11/2026.
 
 ---
 
+## 0.22.0 (28/11/2026)
+
+### Quoi de neuf
+
+**Salons : un seul salon par personne**
+- Chaque utilisateur a maintenant **un salon** où tous ses amis sont réunis : on y discute vite, sans avoir
+  l'œuvre dans sa bibliothèque. Il s'ouvre depuis la page Social (un appui sur un ami), l'onglet Messages ou
+  « Mon salon » dans le menu de ta photo. Les salons par œuvre disparaissent : l'app les quitte à la mise à jour
+  et on repart de zéro (l'ancien historique n'est pas repris).
+- **Un fil par œuvre** dans ce salon : seul le propriétaire en ouvre un, depuis la fiche d'une œuvre, en
+  écrivant. Un bandeau de couvertures en haut du salon les liste, avec le nombre de réponses, et une carte
+  « Nouveau fil » apparaît dans la discussion. Un ami peut écrire dans un fil sans avoir l'œuvre et l'ajouter à
+  sa bibliothèque en un appui.
+- **Chaque message d'un fil dit de quel épisode (ou chapitre) il parle.** Un message sur un épisode que tu n'as
+  pas encore vu est caché derrière « Spoiler », jusqu'à ce que tu le touches.
+- **Mentions d'œuvre** : tape `#` et choisis une œuvre de ta bibliothèque ou de celles de tes amis. Elle
+  s'affiche avec sa couverture et un appui l'ouvre exactement dans la bonne source (la même extension que
+  celle de ton ami), avec l'installation proposée si elle manque.
+- **Bibliothèque partagée** : un salon à part contient tout ce qu'il faut pour retrouver chacune de tes œuvres.
+  Tout est partagé par défaut ; « Ma bibliothèque partagée » (menu de ta photo) permet de retirer ce que tu
+  veux de la vue de tes amis.
+- Notifications : tout le salon notifie ; un fil ne te prévient que si tu y as écrit ou si c'est ton salon.
+- Un ami invité plus tard reçoit l'historique du salon (partage des clés à l'invitation).
+
+**Recherche et sources**
+- Parcourir n'a plus que deux onglets, Animé et Manga. Les extensions (installées tout de suite, disponibles
+  repliées) et la migration sont des sections de la page Sources, qui ne dépend plus du réseau pour s'afficher.
+
+**Musique des stories**
+- AnimeThemes est lu par son API GraphQL (l'ancienne API JSON répondait en erreur) : titre, artiste et extrait
+  audio.
+
+**Correctifs**
+- Plus de plantage quand une suppression de message échoue côté Matrix.
+- Quand le serveur ferme ta session Matrix (jeton révoqué), l'app le dit sur la page Social avec « Se
+  reconnecter », au lieu de laisser photos, messages et stories échouer sans un mot.
+
+---
+
 ## 0.21.1 (27/11/2026)
 
 ### Quoi de neuf

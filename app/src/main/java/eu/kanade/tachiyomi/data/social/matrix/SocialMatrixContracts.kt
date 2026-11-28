@@ -287,6 +287,10 @@ sealed interface SocialTimelineItem {
         override val readBy: List<String> = emptyList(),
         /** Set when the message is an image or a GIF; [body] is then only its caption. */
         val media: ChatMedia? = null,
+        /** Episode or chapter the message is about (work threads), when it says. */
+        val episode: Double? = null,
+        /** Works named in the message with `#`. */
+        val mentions: List<eu.kanade.tachiyomi.data.social.home.WorkMention> = emptyList(),
     ) : SocialTimelineItem
 }
 
@@ -382,6 +386,9 @@ sealed interface SocialCommand {
         val body: String,
         /** Moment being answered, used for `m.in_reply_to`. */
         val inReplyToEventId: String? = null,
+        /** Episode or chapter the message is about. Required in a work thread. */
+        val episode: Double? = null,
+        val mentions: List<eu.kanade.tachiyomi.data.social.home.WorkMention> = emptyList(),
     ) : SocialCommand
 
     /** Plain message sent directly to a room, without any thread relation. */
@@ -389,6 +396,24 @@ sealed interface SocialCommand {
         val roomId: String,
         val body: String,
         val inReplyToEventId: String? = null,
+        val mentions: List<eu.kanade.tachiyomi.data.social.home.WorkMention> = emptyList(),
+    ) : SocialCommand
+
+    /** A message in the thread of a work: always about an episode or chapter. */
+    data class SendToThread(
+        val roomId: String,
+        val rootEventId: String,
+        val body: String,
+        val episode: Double,
+        val mentions: List<eu.kanade.tachiyomi.data.social.home.WorkMention> = emptyList(),
+        val inReplyToEventId: String? = null,
+    ) : SocialCommand
+
+    /** A moment in the thread of a work. */
+    data class PublishToThread(
+        val roomId: String,
+        val rootEventId: String,
+        val payload: MomentPayload,
     ) : SocialCommand
 
     /** An image or GIF sent directly to a room. */

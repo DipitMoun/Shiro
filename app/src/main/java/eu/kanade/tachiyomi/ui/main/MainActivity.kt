@@ -676,31 +676,18 @@ class MainActivity : BaseActivity() {
 
     private fun openSocialRoomIntent(intent: Intent, navigator: Navigator): Boolean {
         val roomId = intent.getStringExtra("roomId") ?: return false
-        val workIdString = intent.getStringExtra("workId") ?: return false
-        val workId = WorkId.parse(workIdString) ?: return false
-        val authorMxid = intent.getStringExtra("authorMxid") ?: return false
+        val ownerMxid = intent.getStringExtra("authorMxid") ?: return false
         val roomTitle = intent.getStringExtra("roomTitle")
             ?.takeIf { it.isNotBlank() }
             ?.take(200)
-            ?: "Salon Matrix"
-
-        val chatContext = SocialChatContext(
-            animeId = 0L,
-            work = WorkIdentity(
-                id = workId,
-                ids = mapOf(workId.scheme.wireName to workId.remoteId),
-                title = roomTitle,
-                legacyId = workId,
-                addedAt = null,
-            ),
-            title = roomTitle,
-            posterUrl = null,
-            episodes = emptyList(),
-            initialRoomId = roomId,
-            initialAuthorMxid = authorMxid,
-        )
         navigator.popUntilRoot()
-        navigator.push(SocialChatScreen(chatContext))
+        navigator.push(
+            eu.kanade.tachiyomi.ui.social.home.HomeRoomScreen(
+                roomId = roomId,
+                ownerMxid = ownerMxid,
+                ownerName = roomTitle?.removePrefix("Salon de "),
+            ),
+        )
         ready = true
         return true
     }

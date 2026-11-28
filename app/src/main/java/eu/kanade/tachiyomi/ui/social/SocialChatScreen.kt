@@ -170,10 +170,31 @@ class SocialChatScreen(
         }
         val clipboard = LocalClipboardManager.current
 
-        var selectedKey by rememberSaveable(chatContext) {
-            mutableStateOf(chatContext.episodes.firstOrNull()?.key?.value)
+        // How far the user has gone: messages about later episodes are hidden, and a new message
+        // defaults to the last episode seen.
+        val seenUpTo by produceState<Double?>(null, chatContext.animeId, chatContext.medium) {
+            value = SeenProgress.load(chatContext)
         }
-        val selectedEpisode = chatContext.episodes.firstOrNull { it.key.value == selectedKey }
+        var selectedKey by rememberSaveable(chatContext) { mutableStateOf<String?>(null) }
+        var manualNumber by rememberSaveable(chatContext) { mutableStateOf(1) }
+        val defaultEpisode = remember(chatContext.episodes, seenUpTo) {
+            chatContext.episodes
+                .filter { seenUpTo != null && it.number <= seenUpTo!! }
+                .maxByOrNull { it.number }
+                ?: chatContext.episodes.minByOrNull { it.number }
+        }
+        // A friend without the work has no episode list: the number is typed.
+        val selectedEpisode: SocialChatEpisode =
+            chatContext.episodes.firstOrNull { it.key.value == selectedKey }
+                ?: defaultEpisode
+                ?: SocialChatEpisode(
+                    id = 0L,
+                    key = eu.kanade.tachiyomi.data.social.identity.EpisodeKey.of(manualNumber.toDouble()),
+                    number = manualNumber.toDouble(),
+                    title = null,
+                    durationSeconds = 0L,
+                )
+        val openMention = eu.kanade.tachiyomi.ui.social.home.rememberWorkMentionHandler()
         val account = state.account
         val pending = remember { mutableStateListOf<SocialChatPending>() }
         val composerChips = remember { mutableStateListOf<Long>() }
@@ -209,21 +230,12 @@ class SocialChatScreen(
             chatContext.initialAuthorMxid,
         ) {
             val currentAccount = account ?: return@LaunchedEffect
-            val initialRoomId = chatContext.initialRoomId
-            if (initialRoomId != null) {
-                model.openRoomDirect(
-                    roomId = initialRoomId,
-                    authorMxid = chatContext.initialAuthorMxid ?: currentAccount.userId,
-                    context = chatContext,
-                )
-            } else {
-                model.selectWork(
-                    context = chatContext,
-                    selfMxid = currentAccount.userId,
-                    selfDisplayName = currentAccount.displayName
-                        ?: currentAccount.userId.substringBefore(':').removePrefix("@"),
-                )
-            }
+            model.selectWork(
+                context = chatContext,
+                selfMxid = currentAccount.userId,
+                selfDisplayName = currentAccount.displayName
+                    ?: currentAccount.userId.substringBefore(':').removePrefix("@"),
+            )
         }
 
         // `state.thread` and `state.timeline` are kept in sync by the controller.
@@ -403,15 +415,6 @@ class SocialChatScreen(
                             title = "Compte Matrix requis",
                             subtitle = "Connecte-toi depuis Paramètres → Social.",
                         )
-                    } else if (selectedEpisode == null) {
-                        ChatStateBody(
-                            title = if (chatContext.medium == SocialChatMedium.MANGA) "Aucun chapitre" else "Aucun épisode",
-                            subtitle = if (chatContext.medium == SocialChatMedium.MANGA) {
-                                "Cette œuvre n'a pas encore de chapitre."
-                            } else {
-                                "Cette œuvre n'a pas encore d'épisode."
-                            },
-                        )
                     } else {
                         val messageById = remember(items) { items.associateBy { it.eventId } }
                         val roomId = timeline?.roomId
@@ -467,7 +470,7 @@ class SocialChatScreen(
                             onDispose { if (roomId != null) latestSeen?.let { saveSeenEvent(context, roomId, it) } }
                         }
 
-                        val sendNow: (String, List<Long>, String?) -> Unit = { body, positions, replyTo ->
+                        val sendNow: (String, List<Long>, String?, List<eu.kanade.tachiyomi.data.social.home.WorkMention>) -> Unit = { body, positions, replyTo, mentions ->
                             pending += SocialChatPending(
                                 id = "pending-${pending.size}-${System.nanoTime()}",
                                 text = body,
@@ -480,6 +483,7 @@ class SocialChatScreen(
                                 episode = selectedEpisode,
                                 context = chatContext,
                                 inReplyToEventId = replyTo,
+                                mentions = mentions,
                             )
                         }
 
@@ -525,6 +529,13 @@ class SocialChatScreen(
                                                         moments = moments,
                                                         replyTarget = replyTo,
                                                         image = (item as? SocialTimelineItem.ReplyItem)?.media,
+                                                        episodeLabel = (if (item is SocialTimelineItem.MomentItem) item.payload.episode.number else (item as? SocialTimelineItem.ReplyItem)?.episode)
+                                                            ?.let { eu.kanade.tachiyomi.data.social.home.EpisodeTag.label(it, chatContext.medium == SocialChatMedium.MANGA) },
+                                                        spoilerHidden = item.sender != selfMxid && eu.kanade.tachiyomi.data.social.home.SpoilerRules.isHidden(
+                                                            if (item is SocialTimelineItem.MomentItem) item.payload.episode.number else (item as? SocialTimelineItem.ReplyItem)?.episode,
+                                                            seenUpTo,
+                                                        ),
+                                                        mentions = (item as? SocialTimelineItem.ReplyItem)?.mentions.orEmpty(),
                                                     ),
                                                     timestamp = item.sentAt,
                                                     mine = item.sender == selfMxid,
@@ -549,6 +560,7 @@ class SocialChatScreen(
                                                     onReply = { replyTarget = item },
                                                     onLongPress = { actionItem = item },
                                                     onReaction = { key -> model.react(item.eventId, key) },
+                                                    onOpenMention = openMention,
                                                 )
                                             }
                                         }
@@ -598,7 +610,7 @@ class SocialChatScreen(
                                                 if (message.image != null) {
                                                     sendImageNow(message.image, message.inReplyToEventId)
                                                 } else {
-                                                    sendNow(message.text, message.positions, message.inReplyToEventId)
+                                                    sendNow(message.text, message.positions, message.inReplyToEventId, emptyList())
                                                 }
                                             },
                                         )
@@ -680,7 +692,7 @@ class SocialChatScreen(
 
                         // Opened from a room (Messages, notification) for a work the user does not have:
                         // replying needs the work, so the user is invited to add it instead.
-                        val notInLibrary = chatContext.initialRoomId != null && chatContext.animeId == 0L
+                        val notInLibrary = chatContext.animeId == 0L
                         val openScope = androidx.compose.runtime.rememberCoroutineScope()
                         var opening by remember { mutableStateOf(false) }
                         var missingExtension by remember { mutableStateOf<eu.kanade.tachiyomi.data.social.WorkSourceRef?>(null) }
@@ -742,9 +754,7 @@ class SocialChatScreen(
                                         opening = true
                                         openScope.launch {
                                             // The owner's extension and source first: the exact version, no search.
-                                            val ref = chatContext.initialRoomId?.let {
-                                                runCatching { Injekt.get<eu.kanade.tachiyomi.data.social.matrix.room.RoomSourceReader>().read(it) }.getOrNull()
-                                            }
+                                            val ref = chatContext.work.source
                                             val exact = ref?.let { eu.kanade.presentation.social.SocialWorkOpener().openBySource(it) }
                                             opening = false
                                             when (exact) {
@@ -757,7 +767,26 @@ class SocialChatScreen(
                                     }
                                 },
                             )
-                        } else ChatComposer(
+                        } else Column {
+                            // Every message of the thread says which episode or chapter it is about.
+                            if (chatContext.episodes.isNotEmpty()) {
+                                Box(Modifier.padding(horizontal = 12.dp)) {
+                                    EpisodeChooser(
+                                        episodes = chatContext.episodes,
+                                        chosen = selectedEpisode,
+                                        medium = chatContext.medium,
+                                        onChoose = { selectedKey = it.key.value },
+                                    )
+                                }
+                            } else {
+                                eu.kanade.tachiyomi.ui.social.EpisodeNumberPicker(
+                                    number = manualNumber,
+                                    isManga = chatContext.medium == SocialChatMedium.MANGA,
+                                    onChange = { manualNumber = it },
+                                    modifier = Modifier.padding(horizontal = 12.dp),
+                                )
+                            }
+                            ChatComposer(
                             draftKey = "${roomId ?: chatContext.work.id.value}",
                             chips = composerChips,
                             medium = chatContext.medium,
@@ -766,17 +795,20 @@ class SocialChatScreen(
                             onTimecodeRequest = { showTimecodePicker = true },
                             onTyping = { if (roomId != null) model.notifyTyping(roomId, true) },
                             onAttach = launchImagePicker,
-                            onSend = { text ->
+                            showAttach = false,
+                            mentionSource = model::suggest,
+                            onSend = { text, mentions ->
                                 val body = text.trim()
                                 val positions = composerChips.toList()
                                 if (body.isNotEmpty() || positions.isNotEmpty()) {
-                                    sendNow(body, positions, replyTarget?.eventId)
+                                    sendNow(body, positions, replyTarget?.eventId, mentions)
                                     if (roomId != null) model.notifyTyping(roomId, false)
                                     composerChips.clear()
                                     replyTarget = null
                                 }
                             },
                         )
+                        }
                     }
                 }
             }

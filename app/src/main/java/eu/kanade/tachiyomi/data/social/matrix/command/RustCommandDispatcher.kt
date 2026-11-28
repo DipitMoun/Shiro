@@ -90,10 +90,19 @@ class RustCommandDispatcher(
             is SocialCommand.ReplyInAuthorThread -> withTimeline(client, command.thread) { timeline ->
                 val content = timeline.makeTextContent(command.body)
                     ?: return@withTimeline failure("createMessageContent returned null")
-                val target = command.inReplyToEventId
-                    ?: resolveRoot(command.thread)
-                    ?: return@withTimeline failure("Thread root not bound")
-                timeline.sendReply(content, target)
+                val extra = eu.kanade.tachiyomi.data.social.home.ExtraContent.merge(
+                    command.episode?.let { eu.kanade.tachiyomi.data.social.home.EpisodeTag.extraJson(it) },
+                    eu.kanade.tachiyomi.data.social.home.WorkMentions.extraJson(command.mentions),
+                )
+                if (extra != null) {
+                    // A tagged message is sent inside the thread timeline, which carries the thread relation.
+                    timeline.sendWithExtraContent(content, extra)
+                } else {
+                    val target = command.inReplyToEventId
+                        ?: resolveRoot(command.thread)
+                        ?: return@withTimeline failure("Thread root not bound")
+                    timeline.sendReply(content, target)
+                }
                 SocialResult.Success("")
             }
 
@@ -101,9 +110,40 @@ class RustCommandDispatcher(
                 retryingOnNetworkError {
                     roomTransport.sendMessage(
                         roomId = command.roomId,
-                        contentJson = textContent(command.body, command.inReplyToEventId),
+                        contentJson = eu.kanade.tachiyomi.data.social.home.ExtraContent.addTo(
+                            textContent(command.body, command.inReplyToEventId),
+                            eu.kanade.tachiyomi.data.social.home.WorkMentions.extraJson(command.mentions),
+                        ),
                     )
                 }
+
+            is SocialCommand.SendToThread -> {
+                val extra = eu.kanade.tachiyomi.data.social.home.ExtraContent.merge(
+                    eu.kanade.tachiyomi.data.social.home.EpisodeTag.extraJson(command.episode),
+                    eu.kanade.tachiyomi.data.social.home.WorkMentions.extraJson(command.mentions),
+                )
+                val content = eu.kanade.tachiyomi.data.social.home.ThreadRelation.attach(
+                    eu.kanade.tachiyomi.data.social.home.ExtraContent.addTo(textContent(command.body, null), extra),
+                    command.rootEventId,
+                    command.inReplyToEventId,
+                )
+                retryingOnNetworkError { roomTransport.sendMessage(command.roomId, content) }
+            }
+
+            is SocialCommand.PublishToThread -> {
+                val payload = command.payload
+                val validation = MomentPayloadCodec.validate(payload)
+                if (validation.isNotEmpty()) {
+                    return failure("Invalid moment payload: ${validation.joinToString("; ")}")
+                }
+                val content = buildJsonObject {
+                    put("msgtype", "m.text")
+                    put("body", MomentPayloadCodec.fallbackBody(payload))
+                    put("org.shiro.moment", json.parseToJsonElement(MomentPayloadCodec.encode(payload)))
+                }.toString()
+                val threaded = eu.kanade.tachiyomi.data.social.home.ThreadRelation.attach(content, command.rootEventId)
+                retryingOnNetworkError { roomTransport.sendMessage(command.roomId, threaded) }
+            }
 
             is SocialCommand.SendImageToRoom ->
                 retryingOnNetworkError { sendImage(client, command) }

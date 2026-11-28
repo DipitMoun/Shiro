@@ -61,6 +61,9 @@ class RustMatrixClientFactory(
             .threadsEnabled(enabled = true, threadSubscriptions = true)
             .autoEnableCrossSigning(autoEnableCrossSigning = true)
             .autoEnableBackups(autoEnableBackups = true)
+            // A friend invited to a room later gets the keys of what was said before (MSC4268), so the
+            // home room reads from the start for a new friend. Only rooms with shared history.
+            .enableShareHistoryOnInvite(true)
             .build()
     }
 

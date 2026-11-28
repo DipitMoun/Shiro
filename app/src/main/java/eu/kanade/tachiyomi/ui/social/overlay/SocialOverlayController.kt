@@ -217,6 +217,11 @@ class SocialOverlayController(
         )
     }
 
+    /** Opens the threads of a work that were found (possibly none) and selects [selected]. */
+    fun openDiscovered(descriptors: List<SocialThreadDescriptor>, selected: ThreadRef?) {
+        openThreads(descriptors, selected)
+    }
+
     /** Opens a room in flat mode (no thread filter). */
     fun openRoom(roomId: String, authorMxid: String) {
         timelineJob?.cancel()
@@ -294,14 +299,33 @@ class SocialOverlayController(
         _state.value = _state.value.copy(isOpen = false)
     }
 
-    suspend fun reply(body: String, inReplyToEventId: String? = null): SocialResult<String> {
+    suspend fun reply(
+        body: String,
+        inReplyToEventId: String? = null,
+        mentions: List<eu.kanade.tachiyomi.data.social.home.WorkMention> = emptyList(),
+    ): SocialResult<String> {
         val roomId = _state.value.activeRoomId
         return if (roomId != null) {
-            dispatch(SocialCommand.SendToRoom(roomId, body, inReplyToEventId))
+            dispatch(SocialCommand.SendToRoom(roomId, body, inReplyToEventId, mentions))
         } else {
-            dispatch(SocialCommand.ReplyInAuthorThread(requireThread(), body, inReplyToEventId))
+            dispatch(SocialCommand.ReplyInAuthorThread(requireThread(), body, inReplyToEventId, mentions = mentions))
         }
     }
+
+    /** A message in the thread of a work, about [episode]. */
+    suspend fun replyInThread(
+        roomId: String,
+        rootEventId: String,
+        body: String,
+        episode: Double,
+        mentions: List<eu.kanade.tachiyomi.data.social.home.WorkMention> = emptyList(),
+        inReplyToEventId: String? = null,
+    ): SocialResult<String> =
+        dispatch(SocialCommand.SendToThread(roomId, rootEventId, body, episode, mentions, inReplyToEventId))
+
+    /** A moment in the thread of a work. */
+    suspend fun publishInThread(roomId: String, rootEventId: String, payload: MomentPayload): SocialResult<String> =
+        dispatch(SocialCommand.PublishToThread(roomId, rootEventId, payload))
 
     /** Sends an image or GIF to the open room. */
     suspend fun sendImage(

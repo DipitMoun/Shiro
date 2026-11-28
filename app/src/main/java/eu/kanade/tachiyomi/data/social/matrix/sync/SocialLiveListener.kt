@@ -58,6 +58,8 @@ class SocialLiveListener(
     private val notifier: SocialMessageNotifier,
     private val activity: SocialActivityService,
     private val storyNotifier: SocialStoryNotifier,
+    private val homes: eu.kanade.tachiyomi.data.social.home.HomeRoomService,
+    private val library: eu.kanade.tachiyomi.data.social.home.LibraryRoomService,
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -110,6 +112,8 @@ class SocialLiveListener(
             val client = session.clientOrNull() ?: return@launch
             attachedClient = client
             activity.start()
+            homes.start()
+            library.start()
 
             client.rooms().forEach { room -> onRoomSeen(client, room, selfMxid) }
             requestInviteRefresh()
@@ -203,7 +207,8 @@ class SocialLiveListener(
         // Shiro work rooms notify messages; activity rooms feed the Social page.
         val isActivityRoom = activity.isActivityRoom(room)
         val storyOwner = runCatching { StoryRoomCodec.ownerOf(room.topic()) }.getOrNull()?.takeIf { it != selfMxid }
-        if (!isActivityRoom && storyOwner == null && SocialRoomKey.parseTopic(room.topic().orEmpty()) == null) return
+        val isHomeRoom = eu.kanade.tachiyomi.data.social.home.HomeTopics.homeOwner(room.topic()) != null
+        if (!isActivityRoom && storyOwner == null && !isHomeRoom && SocialRoomKey.parseTopic(room.topic().orEmpty()) == null) return
 
         val timeline: Timeline = try {
             room.timelineWithConfiguration(
@@ -292,6 +297,7 @@ class SocialLiveListener(
                 selfMxid = selfMxid,
                 roomTopic = room.topic(),
                 roomDisplayName = room.displayName(),
+                threadRootEventId = msgLike.content.threadRoot,
             )
         }
     }
