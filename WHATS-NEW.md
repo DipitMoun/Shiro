@@ -7,7 +7,7 @@ est interne et ne s'affiche pas.
 À chaque release : renommer « Prochaine version » avec le numéro et la date, puis ouvrir une
 nouvelle section vide au-dessus.
 
-Dernière release publiée : 0.19.3 (code 136), le 25/11/2026.
+Dernière release publiée : 0.22.0 (code 147), le 30/11/2026.
 
 ---
 
@@ -17,7 +17,7 @@ Dernière release publiée : 0.19.3 (code 136), le 25/11/2026.
 
 ---
 
-## 0.22.0 (28/11/2026)
+## 0.22.0 (30/11/2026)
 
 ### Quoi de neuf
 
@@ -27,7 +27,8 @@ Dernière release publiée : 0.19.3 (code 136), le 25/11/2026.
   « Mon salon » dans le menu de ta photo. Les salons par œuvre disparaissent : l'app les quitte à la mise à jour
   et on repart de zéro (l'ancien historique n'est pas repris).
 - **Un fil par œuvre** dans ce salon : seul le propriétaire en ouvre un, depuis la fiche d'une œuvre, en
-  écrivant. Un bandeau de couvertures en haut du salon les liste, avec le nombre de réponses, et une carte
+  écrivant. Les fils sont des cercles à la couverture de l'œuvre, imbriqués : le plus récent est devant, et un
+  appui l'ouvre par-dessus le salon (la photo de la personne, en haut, ramène au salon). Une carte
   « Nouveau fil » apparaît dans la discussion. Un ami peut écrire dans un fil sans avoir l'œuvre et l'ajouter à
   sa bibliothèque en un appui.
 - **Chaque message d'un fil dit de quel épisode (ou chapitre) il parle.** Un message sur un épisode que tu n'as
@@ -36,18 +37,26 @@ Dernière release publiée : 0.19.3 (code 136), le 25/11/2026.
   s'affiche avec sa couverture et un appui l'ouvre exactement dans la bonne source (la même extension que
   celle de ton ami), avec l'installation proposée si elle manque.
 - **Bibliothèque partagée** : un salon à part contient tout ce qu'il faut pour retrouver chacune de tes œuvres.
-  Tout est partagé par défaut ; « Ma bibliothèque partagée » (menu de ta photo) permet de retirer ce que tu
+  Ce salon n'est pas chiffré (comme il est fait pour être lu par tes amis, un appareil récent peut le lire en
+  entier, ce que le chiffrement empêchait). Tout est partagé par défaut ; « Ma bibliothèque partagée » (menu de ta photo) permet de retirer ce que tu
   veux de la vue de tes amis.
 - Notifications : tout le salon notifie ; un fil ne te prévient que si tu y as écrit ou si c'est ton salon.
-- Un ami invité plus tard reçoit l'historique du salon (partage des clés à l'invitation).
+  Un appui long sur un salon choisit son niveau (tout, mentions seulement, silence) et marque tout comme lu.
+- Les salons de discussion sont chiffrés : un ami invité plus tard voit ce qui s'écrit à partir de son arrivée.
 
 **Recherche et sources**
+- Les extensions +18 sont masquées par défaut, et leurs sources sont aussi écartées quand tu cherches une
+  œuvre (recherche globale, unifiée et migration). Réglable dans les réglages.
+- Plus de barre de recherche dans les sections d'extensions, et « Installées » se replie.
+- Le haut de Parcourir prend une teinte douce tirée de l'affiche du carrousel, qui change en douceur.
+- Shiro peut ouvrir directement un fichier CBZ ou CBR, et une vidéo, depuis un gestionnaire de fichiers
+  (« Ouvrir avec » Shiro) : le fichier est copié dans la source locale et s'ouvre.
 - Parcourir n'a plus que deux onglets, Animé et Manga. Les extensions (installées tout de suite, disponibles
   repliées) et la migration sont des sections de la page Sources, qui ne dépend plus du réseau pour s'afficher.
 
 **Musique des stories**
 - AnimeThemes est lu par son API GraphQL (l'ancienne API JSON répondait en erreur) : titre, artiste et extrait
-  audio.
+  audio. La recherche couvre tout le catalogue.
 
 **Correctifs**
 - Plus de plantage quand une suppression de message échoue côté Matrix.

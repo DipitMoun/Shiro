@@ -17,7 +17,10 @@ import kotlinx.serialization.json.put
  */
 object HomeTopics {
     private const val HOME = "shiro:home:"
-    private const val LIBRARY = "shiro:library:"
+    private const val LIBRARY = "shiro:library2:"
+
+    /** The first library rooms were encrypted, so a new device could not read them: they are left. */
+    private const val LEGACY_LIBRARY = "shiro:library:"
 
     fun home(ownerMxid: String): String = HOME + ownerMxid
 
@@ -26,6 +29,8 @@ object HomeTopics {
     fun homeOwner(topic: String?): String? = ownerAfter(topic, HOME)
 
     fun libraryOwner(topic: String?): String? = ownerAfter(topic, LIBRARY)
+
+    fun isLegacyLibrary(topic: String?): Boolean = ownerAfter(topic, LEGACY_LIBRARY) != null
 
     private fun ownerAfter(topic: String?, prefix: String): String? =
         topic?.takeIf { it.startsWith(prefix) }?.removePrefix(prefix)?.takeIf { MatrixIds.isValidUserId(it) }

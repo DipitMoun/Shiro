@@ -26,6 +26,15 @@ data class ThemeOption(
     val artist: String?,
 )
 
+/** An anime of the AnimeThemes catalogue, as the search shows it. */
+data class ThemeAnime(
+    val anilistId: Long,
+    val title: String,
+    val year: Int?,
+    val coverUrl: String?,
+    val themeCount: Int,
+)
+
 /** A theme ready to be played: where to stream it from. Never stored, never copied. */
 data class ResolvedTheme(val streamUrl: String, val isAudioOnly: Boolean)
 
@@ -35,6 +44,8 @@ data class ThemeDetails(
     val songTitle: String?,
     val artist: String?,
     val stream: ResolvedTheme?,
+    /** The video of the opening or ending itself (webm), for a story that shows the extract. */
+    val videoUrl: String? = null,
 )
 
 /** One theme as AnimeThemes returns it, before it is turned into an option or a playable theme. */
@@ -55,6 +66,7 @@ data class ParsedTheme(
         // Audio only when there is a file for it: lighter, and nothing to look at in a story.
         stream = audioLink?.let { ResolvedTheme(it, isAudioOnly = true) }
             ?: videoLink?.let { ResolvedTheme(it, isAudioOnly = false) },
+        videoUrl = videoLink,
     )
 }
 
@@ -82,7 +94,46 @@ object AnimeThemesGraphQl {
         }
     """.trimIndent()
 
+    /** Search in the whole catalogue; the text goes as a variable, never inside the query. */
+    const val SEARCH_QUERY = """
+        query(${'$'}s: String) {
+          animePagination(search: ${'$'}s, first: 30) {
+            data {
+              title { romaji english }
+              year
+              resources(site: ANILIST) { nodes { externalId } }
+              images { nodes { link facet } }
+              animethemes { id }
+            }
+          }
+        }
+    """
+
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+
+    /** The anime in a search answer. Only the ones with an AniList id are kept: that is how a theme is played. */
+    fun parseSearch(raw: String): List<ThemeAnime>? {
+        val root = runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: return null
+        val data = ((root["data"] as? JsonObject)?.get("animePagination") as? JsonObject)?.get("data") as? JsonArray ?: return null
+        return data.mapNotNull { element ->
+            val anime = element.asObject() ?: return@mapNotNull null
+            val anilistId = ((anime["resources"].asObject()?.get("nodes") as? JsonArray).orEmpty())
+                .firstNotNullOfOrNull { it.asObject()?.get("externalId").asLong() }
+                ?: return@mapNotNull null
+            val title = anime["title"].asObject()
+            val name = title?.get("english").asString() ?: title?.get("romaji").asString() ?: return@mapNotNull null
+            val images = ((anime["images"].asObject()?.get("nodes") as? JsonArray).orEmpty()).mapNotNull { it.asObject() }
+            val cover = images.firstOrNull { it["facet"].asString() == "LARGE_COVER" }?.get("link").asString()
+                ?: images.firstNotNullOfOrNull { it["link"].asString() }
+            ThemeAnime(
+                anilistId = anilistId,
+                title = name,
+                year = anime["year"].asLong()?.toInt(),
+                coverUrl = cover?.takeIf(::isHttp),
+                themeCount = (anime["animethemes"] as? JsonArray)?.size ?: 0,
+            )
+        }.filter { it.themeCount > 0 }.distinctBy { it.anilistId }
+    }
 
     /**
      * The themes in an answer. Null when the answer is not usable (errors, no data); an empty list
@@ -138,6 +189,25 @@ class AnimeThemesClient(private val network: NetworkHelper) {
      */
     suspend fun fetchTheme(anilistId: Long, themeId: Long): ThemeDetails? =
         fetchThemes(anilistId)?.firstOrNull { it.id == themeId }?.toDetails()
+
+    /** Anime of the whole AnimeThemes catalogue matching [text]. Null when the search fails. */
+    suspend fun searchAnime(text: String): List<ThemeAnime>? = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = buildJsonObject {
+                put("query", AnimeThemesGraphQl.SEARCH_QUERY)
+                put("variables", buildJsonObject { put("s", text) })
+            }.toString()
+            val request = POST(
+                GRAPHQL_URL,
+                Headers.Builder().add("Accept", "application/json").build(),
+                body.toRequestBody("application/json".toMediaType()),
+            )
+            network.client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use null
+                AnimeThemesGraphQl.parseSearch(response.body.string())
+            }
+        }.getOrNull()
+    }
 
     private suspend fun fetchThemes(anilistId: Long): List<ParsedTheme>? = withContext(Dispatchers.IO) {
         runCatching {

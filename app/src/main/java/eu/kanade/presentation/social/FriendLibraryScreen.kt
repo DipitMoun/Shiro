@@ -96,6 +96,9 @@ import uy.kohesive.injekt.api.get
  * A friend's profile: who they are, what you share, what they did lately and what they
  * watch. Their "library" is made of the works they opened a conversation about.
  */
+/** All the works of one author live in the same home room: the work tells the entries apart. */
+private val AuthorRoom.uid: String get() = roomId + "|" + (workId?.value ?: roomName)
+
 class FriendLibraryScreen(
     private val authorMxid: String,
     private val displayName: String?,
@@ -129,10 +132,23 @@ class FriendLibraryScreen(
         val friendActivity = remember(feed) { feed.filter { it.actorMxid == authorMxid }.take(MAX_ACTIVITY) }
         val name = displayName?.takeIf { it.isNotBlank() } ?: authorMxid.substringBefore(':').removePrefix("@")
 
+        // What the friend shares in their library room (not their threads): shown at once from the
+        // copy kept on the phone, then refreshed.
+        val library = remember { Injekt.get<eu.kanade.tachiyomi.data.social.home.LibraryRoomService>() }
+        val shared by library.friendEntries.collectAsStateWithLifecycle()
         LaunchedEffect(authorMxid) {
-            when (val result = catalog.discoverRoomsFor(authorMxid)) {
-                is SocialResult.Success -> rooms = result.value
-                is SocialResult.Failure -> error = result.error.toString()
+            runCatching { library.refreshFriends() }
+                .onFailure { if (shared[authorMxid] == null) error = it.message ?: "Bibliothèque illisible" }
+        }
+        LaunchedEffect(shared, authorMxid) {
+            val entries = shared[authorMxid] ?: return@LaunchedEffect
+            rooms = entries.sortedBy { it.title.lowercase() }.map {
+                AuthorRoom(
+                    roomId = "library",
+                    roomName = it.title,
+                    workId = eu.kanade.tachiyomi.data.social.identity.WorkId.parse(it.workId),
+                    topic = "",
+                )
             }
         }
         LaunchedEffect(Unit) { localAnimes = getAnimeFavorites.await() }
@@ -142,7 +158,7 @@ class FriendLibraryScreen(
             val currentMap = mutableMapOf<String, ResolvedItem>()
             for (room in list) {
                 val title = SocialWorkMatching.extractTitle(room.roomName)
-                currentMap[room.roomId] = when {
+                currentMap[room.uid] = when {
                     title.isNullOrBlank() -> ResolvedItem.Unknown(room)
                     else -> SocialWorkMatching.matchTitle(title, localAnimes) { it.title }
                         ?.let { ResolvedItem.Local(it) }
@@ -247,8 +263,8 @@ class FriendLibraryScreen(
                         rooms.isNullOrEmpty() -> item(span = { GridItemSpan(maxLineSpan) }, key = "empty") {
                             CenteredText("$name n'a encore partagé aucune œuvre")
                         }
-                        else -> items(rooms!!, key = { it.roomId }) { room ->
-                            when (val r = resolved[room.roomId]) {
+                        else -> items(rooms!!.distinctBy { it.uid }, key = { it.uid }) { room ->
+                            when (val r = resolved[room.uid]) {
                                 is ResolvedItem.Local -> EntryCompactGridItem(
                                     coverData = AnimeCover(
                                         animeId = r.anime.id,

@@ -134,15 +134,26 @@ class SocialChatScreen(
     private val initialContext: SocialChatContext,
 ) : Screen() {
 
-    @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
+        ChatContent(onClose = null)
+    }
+
+    /**
+     * The chat itself. [onClose] is set when the chat sits inside another page (a thread opened from
+     * a room): leaving then closes it there instead of popping the navigator.
+     */
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    fun ChatContent(onClose: (() -> Unit)?) {
         // Opened from a room (Messages, notification): episodes are resolved from the library.
         val chatContext by produceState(initialContext, initialContext) {
             value = eu.kanade.presentation.social.SocialChatContextResolver.enrich(initialContext)
         }
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
+        val close: () -> Unit = onClose ?: { navigator.pop() }
+        if (onClose != null) androidx.activity.compose.BackHandler(onBack = onClose)
         val model = rememberScreenModel { SocialChatScreenModel() }
         val state by model.state.collectAsStateWithLifecycle()
         val friends by model.friends.collectAsStateWithLifecycle()
@@ -330,19 +341,14 @@ class SocialChatScreen(
                         ),
                         title = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (coverModel != null) {
-                                    AsyncImage(
-                                        model = coverModel,
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .size(42.dp)
-                                            .clip(CircleShape)
-                                            .border(
-                                                width = 1.dp,
-                                                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
-                                                shape = CircleShape,
-                                            ),
+                                // The cover is the background of the page; here the picture of the person
+                                // whose room this thread is in, to get back to it in one touch.
+                                val ownerMxid = state.activeAuthorMxid ?: state.thread?.authorMxid ?: account?.userId
+                                if (ownerMxid != null) {
+                                    ParticipantAvatar(
+                                        participant = participants[ownerMxid] ?: fallbackParticipant(ownerMxid),
+                                        size = 42.dp,
+                                        onClick = close,
                                     )
                                     Spacer(Modifier.width(10.dp))
                                 }
@@ -387,7 +393,7 @@ class SocialChatScreen(
                             }
                         },
                         navigationIcon = {
-                            IconButton(onClick = navigator::pop) {
+                            IconButton(onClick = close) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
                             }
                         },
@@ -400,15 +406,6 @@ class SocialChatScreen(
                         .padding(contentPadding)
                         .imePadding(),
                 ) {
-                FriendsRail(
-                    self = account?.let { participants[it.userId] },
-                    friends = friends,
-                    activeMxid = state.activeAuthorMxid ?: state.thread?.authorMxid,
-                    onSelect = { participant ->
-                        model.selectSalon(participant, chatContext)
-                    },
-                )
-
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     if (account == null) {
                         ChatStateBody(
@@ -768,17 +765,9 @@ class SocialChatScreen(
                                 },
                             )
                         } else Column {
-                            // Every message of the thread says which episode or chapter it is about.
-                            if (chatContext.episodes.isNotEmpty()) {
-                                Box(Modifier.padding(horizontal = 12.dp)) {
-                                    EpisodeChooser(
-                                        episodes = chatContext.episodes,
-                                        chosen = selectedEpisode,
-                                        medium = chatContext.medium,
-                                        onChoose = { selectedKey = it.key.value },
-                                    )
-                                }
-                            } else {
+                            // Every message of the thread says which episode or chapter it is about: the last one
+                            // seen by default, another one through the timecode.
+                            if (chatContext.episodes.isEmpty()) {
                                 eu.kanade.tachiyomi.ui.social.EpisodeNumberPicker(
                                     number = manualNumber,
                                     isManga = chatContext.medium == SocialChatMedium.MANGA,
@@ -1086,7 +1075,7 @@ class SocialChatScreen(
 }
 
 @Composable
-private fun ChatBackground(posterUrl: Any?) {
+internal fun ChatBackground(posterUrl: Any?) {
     Box(Modifier.fillMaxSize()) {
         if (posterUrl != null) {
             AsyncImage(
@@ -1111,63 +1100,6 @@ private fun ChatBackground(posterUrl: Any?) {
                 ),
         )
     }
-}
-
-@Composable
-private fun FriendsRail(
-    self: SocialChatFriend?,
-    friends: List<SocialChatFriend>,
-    activeMxid: String?,
-    onSelect: (SocialChatFriend) -> Unit,
-) {
-    LazyColumn(
-        modifier = Modifier
-            .width(62.dp)
-            .fillMaxHeight()
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.18f)),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        self?.let { participant ->
-            item(key = "self") {
-                FriendRailAvatar(
-                    participant = participant,
-                    isActive = participant.mxid == activeMxid,
-                    onSelect = onSelect,
-                )
-            }
-        }
-        items(
-            friends.filter { it.mxid != self?.mxid },
-            key = { it.mxid },
-        ) { friend ->
-            FriendRailAvatar(
-                participant = friend,
-                isActive = friend.mxid == activeMxid,
-                onSelect = onSelect,
-            )
-        }
-    }
-}
-
-@Composable
-private fun FriendRailAvatar(
-    participant: SocialChatFriend,
-    isActive: Boolean,
-    onSelect: (SocialChatFriend) -> Unit,
-) {
-    ParticipantAvatar(
-        participant = participant,
-        size = 38.dp,
-        isActive = isActive,
-        enabled = participant.hasRoom,
-        onClick = if (!isActive && participant.hasRoom) {
-            { onSelect(participant) }
-        } else {
-            null
-        },
-    )
 }
 
 @Composable
@@ -1216,19 +1148,19 @@ private fun EpisodeRail(
 internal val chatTimeFormatter: DateTimeFormatter =
     DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.systemDefault())
 
-private val defaultReactions = listOf("👍", "❤️", "😂", "😮", "😢", "🔥")
+internal val defaultReactions = listOf("👍", "❤️", "😂", "😮", "😢", "🔥")
 private const val REACTION_PREFS = "shiro_social_reactions"
 private const val REACTION_KEY = "recent"
 private const val REACTION_SEPARATOR = "\u001F"
 
-private fun loadRecentReactions(context: Context): List<String> {
+internal fun loadRecentReactions(context: Context): List<String> {
     val raw = context.getSharedPreferences(REACTION_PREFS, Context.MODE_PRIVATE)
         .getString(REACTION_KEY, "")
         .orEmpty()
     return raw.split(REACTION_SEPARATOR).filter { it.isNotBlank() }
 }
 
-private fun rememberRecentReaction(context: Context, key: String): List<String> {
+internal fun rememberRecentReaction(context: Context, key: String): List<String> {
     val next = (listOf(key) + loadRecentReactions(context) + defaultReactions)
         .distinct()
         .take(18)
@@ -1331,7 +1263,7 @@ internal fun ParticipantAvatar(
 }
 
 @Composable
-private fun ReplyComposerBanner(
+internal fun ReplyComposerBanner(
     target: SocialTimelineItem,
     participants: Map<String, SocialChatFriend>,
     onDismiss: () -> Unit,

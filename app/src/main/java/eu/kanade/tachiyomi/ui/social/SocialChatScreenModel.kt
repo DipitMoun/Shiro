@@ -118,15 +118,25 @@ class SocialChatScreenModel(
         }
     }
 
+    /** The own thread posted from this screen, kept while the discovery does not return it yet. */
+    private var ownFallback: eu.kanade.tachiyomi.data.social.matrix.catalog.DiscoveredThread? = null
+
     private suspend fun reloadThreads(context: SocialChatContext, selfMxid: String) {
-        val discovered = (catalog.discover(context.work, EpisodeKey.MAIN, selfMxid) as? SocialResult.Success)
+        var discovered = (catalog.discover(context.work, EpisodeKey.MAIN, selfMxid) as? SocialResult.Success)
             ?.value.orEmpty()
+        val pending = ownFallback
+        if (pending != null && pending.ref.workId == context.work.id && discovered.none { it.isOwn }) {
+            discovered = discovered + pending
+        }
         threadInfo.clear()
         discovered.forEach { threadInfo[it.ref] = it }
         val descriptors = discovered.map {
             eu.kanade.tachiyomi.ui.social.overlay.SocialThreadDescriptor(it.ref, it.displayName, it.isOwn)
         }
-        val selected = descriptors.firstOrNull { it.isOwn }?.ref ?: descriptors.firstOrNull()?.ref
+        // Opened from someone's room: that person's thread; otherwise the user's own, then the first.
+        val selected = context.initialAuthorMxid?.let { author -> descriptors.firstOrNull { it.ref.authorMxid == author }?.ref }
+            ?: descriptors.firstOrNull { it.isOwn }?.ref
+            ?: descriptors.firstOrNull()?.ref
         controller.openDiscovered(descriptors, selected)
         refreshFriends(context, discovered)
     }
@@ -171,13 +181,33 @@ class SocialChatScreenModel(
         return when (created) {
             is SocialResult.Success -> {
                 reloadThreads(context, self)
-                threadInfo.values.firstOrNull { it.isOwn }
+                threadInfo.values.firstOrNull { it.isOwn } ?: ownThreadJustCreated(self, context, created.value)?.also {
+                    ownFallback = it
+                    reloadThreads(context, self)
+                }
             }
             is SocialResult.Failure -> {
                 controller.reportError(created.error)
                 null
             }
         }
+    }
+
+    /** The thread whose root was just posted, when the discovery has not given it back yet. */
+    private fun ownThreadJustCreated(
+        self: String,
+        context: SocialChatContext,
+        rootEventId: String,
+    ): eu.kanade.tachiyomi.data.social.matrix.catalog.DiscoveredThread? {
+        val roomId = Injekt.get<eu.kanade.tachiyomi.data.social.home.HomeRoomService>().homeRoomOf(self) ?: return null
+        return eu.kanade.tachiyomi.data.social.matrix.catalog.DiscoveredThread(
+            ref = ThreadRef(self, context.work.id, EpisodeKey.MAIN),
+            displayName = null,
+            avatarUrl = null,
+            roomId = roomId,
+            threadRootEventId = rootEventId,
+            isOwn = true,
+        )
     }
 
     /** Tells the room the user has read up to the newest message, so friends see it. */
@@ -266,6 +296,14 @@ class SocialChatScreenModel(
         val ref = threadInfo.keys.firstOrNull { it.authorMxid == participant.mxid }
         if (ref != null) {
             controller.selectThread(ref)
+        } else if (participant.mxid == selfMxid) {
+            // No thread of your own for this work yet: the first message creates it.
+            controller.openDiscovered(
+                threadInfo.values.map {
+                    eu.kanade.tachiyomi.ui.social.overlay.SocialThreadDescriptor(it.ref, it.displayName, it.isOwn)
+                },
+                null,
+            )
         } else {
             controller.reportError(SocialError.Unknown("Pas encore de fil chez ${participant.name} pour cette œuvre"))
         }

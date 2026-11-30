@@ -21,6 +21,7 @@ fun MangaExtensionFilterScreen(
     navigateUp: () -> Unit,
     state: MangaExtensionFilterState.Success,
     onClickToggle: (String) -> Unit,
+    onToggleHideNsfw: () -> Unit = {},
 ) {
     Scaffold(
         topBar = { scrollBehavior ->
@@ -42,6 +43,7 @@ fun MangaExtensionFilterScreen(
             contentPadding = contentPadding,
             state = state,
             onClickLang = onClickToggle,
+            onToggleHideNsfw = onToggleHideNsfw,
         )
     }
 }
@@ -51,11 +53,20 @@ private fun ExtensionFilterContent(
     contentPadding: PaddingValues,
     state: MangaExtensionFilterState.Success,
     onClickLang: (String) -> Unit,
+    onToggleHideNsfw: () -> Unit,
 ) {
     val context = LocalContext.current
     LazyColumn(
         contentPadding = contentPadding,
     ) {
+        item(key = "hide-nsfw") {
+            SwitchPreferenceWidget(
+                title = "Exclure les extensions +18",
+                subtitle = "Elles ne sont plus proposées à l'installation",
+                checked = state.hideNsfw,
+                onCheckedChanged = { onToggleHideNsfw() },
+            )
+        }
         items(state.languages) { language ->
             SwitchPreferenceWidget(
                 modifier = Modifier.animateItem(),

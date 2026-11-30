@@ -38,6 +38,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import eu.kanade.presentation.browse.ReportPosterTint
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -79,6 +81,8 @@ fun MangaDiscoverScreen(
     onOpenLocalMangaSource: () -> Unit,
     onOpenWork: (CatalogWork) -> Unit,
     extras: LazyListScope.() -> Unit = {},
+    /** The colour of the poster on screen in the carousel, for the backdrop of the page. */
+    onPosterTint: (Color?) -> Unit = {},
 ) {
     // Exactly five items come before [extras]: carousel, header, recommendations, Telegram, local.
     LazyColumn(
@@ -88,7 +92,7 @@ fun MangaDiscoverScreen(
     ) {
         item(key = "carousel") {
             when {
-                state.carousel.isNotEmpty() -> DiscoverCarousel(state.carousel, onOpenWork)
+                state.carousel.isNotEmpty() -> DiscoverCarousel(state.carousel, onOpenWork, onPosterTint)
                 state.loading -> Box(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
                     contentAlignment = Alignment.Center,
@@ -238,10 +242,16 @@ private fun TelegramSourceCard(onClick: () -> Unit) {
 private fun DiscoverCarousel(
     items: List<DiscoverItem>,
     onOpenWork: (CatalogWork) -> Unit,
+    onPosterTint: (Color?) -> Unit,
 ) {
     if (items.isEmpty()) return
 
     val pagerState = rememberPagerState(pageCount = { items.size })
+    ReportPosterTint(
+        posters = remember(items) { items.map { it.work.bannerUrl ?: it.work.coverUrl } },
+        pagerState = pagerState,
+        onTint = onPosterTint,
+    )
 
     LaunchedEffect(items.size) {
         if (items.size <= 1) return@LaunchedEffect

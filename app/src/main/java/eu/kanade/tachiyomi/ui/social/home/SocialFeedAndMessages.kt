@@ -2,6 +2,15 @@ package eu.kanade.tachiyomi.ui.social.home
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.outlined.DoneAll
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import eu.kanade.tachiyomi.data.social.home.NotificationLevel
+import eu.kanade.tachiyomi.data.social.home.RoomNotificationLevels
+import eu.kanade.tachiyomi.ui.social.SocialNotificationHelper
+import kotlinx.coroutines.launch
+import org.matrix.rustcomponents.sdk.ReceiptType
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -209,12 +218,31 @@ internal fun MessagesContent(contentPadding: PaddingValues) {
     val navigator = LocalNavigator.currentOrThrow
     val inbox = remember { Injekt.get<SocialInbox>() }
     val conversations by inbox.conversations.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val session = remember { Injekt.get<eu.kanade.tachiyomi.data.social.matrix.MatrixSessionManager>() }
 
     LaunchedEffect(Unit) {
         while (true) {
             inbox.refresh()
             delay(REFRESH_MS)
         }
+    }
+
+    var menuFor by remember { mutableStateOf<SocialConversation?>(null) }
+    menuFor?.let { conversation ->
+        ConversationMenu(
+            conversation = conversation,
+            onDismiss = { menuFor = null },
+            onReadAll = {
+                menuFor = null
+                scope.launch {
+                    runCatching { session.clientOrNull()?.getRoom(conversation.roomId)?.markAsRead(ReceiptType.READ) }
+                    SocialNotificationHelper.cancelMessages(context, conversation.roomId)
+                    inbox.refresh()
+                }
+            },
+        )
     }
 
     val list = conversations
@@ -260,6 +288,7 @@ internal fun MessagesContent(contentPadding: PaddingValues) {
             items(list, key = { it.roomId }) { conversation ->
                 ConversationRow(
                     conversation = conversation,
+                    onLongClick = { menuFor = conversation },
                     onClick = {
                         navigator.push(
                             HomeRoomScreen(
@@ -275,7 +304,8 @@ internal fun MessagesContent(contentPadding: PaddingValues) {
 }
 
 @Composable
-private fun ConversationRow(conversation: SocialConversation, onClick: () -> Unit) {
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private fun ConversationRow(conversation: SocialConversation, onClick: () -> Unit, onLongClick: () -> Unit) {
     val unread = conversation.unreadCount > 0
     val owner = conversation.ownerMxid
     val sender = conversation.lastSenderName
@@ -288,7 +318,7 @@ private fun ConversationRow(conversation: SocialConversation, onClick: () -> Uni
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -341,6 +371,69 @@ private fun ConversationRow(conversation: SocialConversation, onClick: () -> Uni
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Long press on a room: how much it may notify, and read everything in it. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun ConversationMenu(conversation: SocialConversation, onDismiss: () -> Unit, onReadAll: () -> Unit) {
+    val context = LocalContext.current
+    var level by remember(conversation.roomId) {
+        mutableStateOf(RoomNotificationLevels.get(context, conversation.roomId))
+    }
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
+            Text(
+                text = conversation.title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+            )
+            Text(
+                text = "Notifications",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            )
+            listOf(
+                Triple(NotificationLevel.ALL, "Tous les messages", "Chaque message de ce salon notifie"),
+                Triple(NotificationLevel.MENTIONS, "Mentions uniquement", "Seulement quand on te mentionne"),
+                Triple(NotificationLevel.SILENT, "Silencieux", "Aucune notification, les messages restent lisibles"),
+            ).forEach { (value, title, hint) ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            level = value
+                            RoomNotificationLevels.set(context, conversation.roomId, value)
+                        }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.material3.RadioButton(selected = level == value, onClick = {
+                        level = value
+                        RoomNotificationLevels.set(context, conversation.roomId, value)
+                    })
+                    Column(Modifier.padding(start = 6.dp)) {
+                        Text(title, style = MaterialTheme.typography.bodyLarge)
+                        Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onReadAll)
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.DoneAll, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Tout marquer comme lu", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 16.dp))
             }
         }
     }

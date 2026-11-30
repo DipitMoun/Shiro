@@ -27,6 +27,9 @@ class SourcePreferences(
 
     fun showNsfwSource() = preferenceStore.getBoolean("show_nsfw_source", true)
 
+    /** Keeps the +18 extensions out of the list offered for install; on by default. */
+    fun hideNsfwExtensions() = preferenceStore.getBoolean("hide_nsfw_extensions", true)
+
     fun migrationSortingMode() = preferenceStore.getEnum(
         "pref_migration_sorting",
         SetMigrateSorting.Mode.ALPHABETICAL,

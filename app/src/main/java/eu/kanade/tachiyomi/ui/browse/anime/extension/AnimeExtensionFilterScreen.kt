@@ -35,6 +35,7 @@ class AnimeExtensionFilterScreen : Screen() {
             navigateUp = navigator::pop,
             state = successState,
             onClickToggle = screenModel::toggle,
+            onToggleHideNsfw = screenModel::toggleHideNsfw,
         )
 
         LaunchedEffect(Unit) {

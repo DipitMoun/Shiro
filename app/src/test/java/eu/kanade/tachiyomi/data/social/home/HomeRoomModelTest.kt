@@ -25,6 +25,9 @@ class HomeRoomModelTest {
     @Test
     fun `a topic of another room is not a home room`() {
         assertNull(HomeTopics.homeOwner(HomeTopics.library(me)))
+        assertTrue(HomeTopics.isLegacyLibrary("shiro:library:$me"))
+        assertNull(HomeTopics.libraryOwner("shiro:library:$me"))
+        assertFalse(HomeTopics.isLegacyLibrary(HomeTopics.library(me)))
         assertNull(HomeTopics.homeOwner("shiro:story:$me"))
         assertNull(HomeTopics.homeOwner("shiro:home:not-a-user"))
         assertNull(HomeTopics.homeOwner(null))

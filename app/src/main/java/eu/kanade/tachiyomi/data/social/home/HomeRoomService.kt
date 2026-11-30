@@ -72,6 +72,7 @@ class HomeRoomService(
                         .onFailure { logcat(LogPriority.WARN, it) { "home rooms sync failed" } }
                     refresh()
                     runCatching { leaveLegacyRooms(self) }
+                runCatching { leaveLegacyLibraryRooms(self) }
                         .onFailure { logcat(LogPriority.WARN, it) { "legacy rooms leave failed" } }
                 }
         }
@@ -85,6 +86,7 @@ class HomeRoomService(
                 runCatching { ensureOwnRooms(self, friends.friends.value.mapTo(mutableSetOf()) { it.mxid }) }
                 refresh()
                 runCatching { leaveLegacyRooms(self) }
+                    runCatching { leaveLegacyLibraryRooms(self) }
             }
         }
     }
@@ -97,10 +99,19 @@ class HomeRoomService(
         val homes = mutableMapOf<String, String>()
         val libraries = mutableMapOf<String, String>()
         for (room in client.rooms()) {
-            if (runCatching { room.membership() }.getOrNull() != Membership.JOINED) continue
+            if (runCatching { room.membership() }.getOrNull() != Membership.JOINED) {
+                val pendingTopic = runCatching { room.topic() }.getOrNull()
+                if (HomeTopics.libraryOwner(pendingTopic) != null || HomeTopics.homeOwner(pendingTopic) != null) {
+                    logcat(LogPriority.INFO) { "library room: ${room.id()} topic=$pendingTopic membership=${runCatching { room.membership() }.getOrNull()} (not joined)" }
+                }
+                continue
+            }
             val topic = runCatching { room.topic() }.getOrNull()
             HomeTopics.homeOwner(topic)?.takeIf { it in friendIds }?.let { homes[it] = room.id() }
             HomeTopics.libraryOwner(topic)?.takeIf { it in friendIds }?.let { libraries[it] = room.id() }
+            HomeTopics.libraryOwner(topic)?.let { owner ->
+                logcat(LogPriority.INFO) { "library room: seen room ${room.id()} of $owner, name=${runCatching { room.displayName() }.getOrNull()}, kept=${owner in friendIds}" }
+            }
         }
         _homes.value = homes
         _libraries.value = libraries
@@ -152,6 +163,7 @@ class HomeRoomService(
             self = self,
             friendIds = friendIds,
             readOnlyForMembers = true,
+            encrypted = false,
         )
         _homes.value = _homes.value + listOfNotNull(homeId?.let { self to it })
         _libraries.value = _libraries.value + listOfNotNull(libraryId?.let { self to it })
@@ -166,6 +178,7 @@ class HomeRoomService(
         self: String,
         friendIds: Set<String>,
         readOnlyForMembers: Boolean,
+        encrypted: Boolean = true,
     ): String? {
         var roomId = prefs.getString(key, null)?.takeIf { isJoined(client, it) }
             ?: client.rooms().firstOrNull { room ->
@@ -178,6 +191,7 @@ class HomeRoomService(
                 initialStateJson = """{"v":2,"kind":"$kind","owner":"$self"}""",
                 invitees = friendIds.toList(),
                 readOnlyForMembers = readOnlyForMembers,
+                encrypted = encrypted,
             )
             roomId = (created as? SocialResult.Success)?.value ?: return null
             logcat(LogPriority.INFO) { "$kind room created" }
@@ -213,6 +227,22 @@ class HomeRoomService(
         logcat(LogPriority.INFO) { "legacy work rooms left: $left" }
     }
 
+    /** The encrypted library rooms of the first version are left once: the new ones are not encrypted. */
+    private suspend fun leaveLegacyLibraryRooms(self: String) {
+        val flag = KEY_LEGACY_LIBRARY_LEFT + self
+        if (prefs.getBoolean(flag, false)) return
+        if (ownLibraryRoomId() == null) return
+        val client = session.clientOrNull() ?: return
+        var left = 0
+        for (room in client.rooms()) {
+            if (!HomeTopics.isLegacyLibrary(runCatching { room.topic() }.getOrNull())) continue
+            if (runCatching { room.membership() }.getOrNull() != Membership.JOINED) continue
+            if (runCatching { room.leave() }.isSuccess) left++
+        }
+        prefs.edit { putBoolean(flag, true) }
+        logcat(LogPriority.INFO) { "legacy library rooms left: $left" }
+    }
+
     private fun isJoined(client: Client, roomId: String): Boolean =
         runCatching { client.getRoom(roomId)?.membership() == Membership.JOINED }.getOrDefault(false)
 
@@ -220,7 +250,8 @@ class HomeRoomService(
 
     private companion object {
         const val KEY_HOME = "own_home_"
-        const val KEY_LIBRARY = "own_library_"
+        const val KEY_LIBRARY = "own_library2_"
+        const val KEY_LEGACY_LIBRARY_LEFT = "legacy_library_left_"
         const val KEY_LEGACY_LEFT = "legacy_left_"
         const val RETRY_MS = 30_000L
         const val MAX_RETRIES = 20

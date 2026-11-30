@@ -89,7 +89,10 @@ class LibraryRoomService(
 
     @Synchronized
     fun start() {
-        val self = selfMxid() ?: return
+        val self = selfMxid() ?: run {
+            logcat(LogPriority.INFO) { "library room: no session yet" }
+            return
+        }
         if (startedFor == self) return
         startedFor = self
         _friendEntries.value = loadFriendCache(self)
@@ -99,6 +102,9 @@ class LibraryRoomService(
                 getLibraryManga.subscribe().map { list -> list.map { it.manga }.distinctBy { it.id } },
             ) { anime, manga -> anime.map(::entryOf) + manga.map(::entryOf) }
                 .collect { entries ->
+                    // The list is known at once; publishing to the room can take its time.
+                    _own.value = entries.map { OwnLibraryEntry(it, it.workId in hiddenOf(self)) }
+                    logcat(LogPriority.INFO) { "library room: ${entries.size} works in the library" }
                     runCatching { sync(self, entries) }
                         .onFailure { logcat(LogPriority.WARN, it) { "library room sync failed" } }
                 }
@@ -146,10 +152,19 @@ class LibraryRoomService(
         val client = session.clientOrNull() ?: return@withLock
         val next = _friendEntries.value.toMutableMap()
         for (friend in friends.friends.value) {
-            val roomId = homes.libraryRoomOf(friend.mxid) ?: continue
-            val room = runCatching { client.getRoom(roomId) }.getOrNull() ?: continue
-            val read = readEntries(room, friend.mxid) ?: continue
-            next[friend.mxid] = read
+            val roomId = homes.libraryRoomOf(friend.mxid)
+            if (roomId == null) {
+                logcat(LogPriority.INFO) { "library room: no library room known for ${friend.mxid}" }
+                continue
+            }
+            val room = runCatching { client.getRoom(roomId) }.getOrNull()
+            if (room == null) {
+                logcat(LogPriority.INFO) { "library room: ${friend.mxid} room $roomId is not in the client" }
+                continue
+            }
+            val read = readEntries(room, friend.mxid)
+            logcat(LogPriority.INFO) { "library room: read ${friend.mxid} room $roomId -> ${read?.size ?: "unreadable"} works" }
+            next[friend.mxid] = read ?: continue
         }
         _friendEntries.value = next
         saveFriendCache(self, next)
@@ -161,6 +176,7 @@ class LibraryRoomService(
         val hidden = hiddenOf(self)
         _own.value = entries.map { OwnLibraryEntry(it, it.workId in hidden) }
         val roomId = homes.ownLibraryRoomId()
+        logcat(LogPriority.INFO) { "library room: own room ${roomId ?: "missing"}, ${entries.size} works to share" }
         if (roomId == null) {
             // The room is not there yet (first launch): come back when it is.
             scope.launch {
@@ -259,6 +275,7 @@ class LibraryRoomService(
         }.getOrNull() ?: return null
 
         val items = Collections.synchronizedList(mutableListOf<TimelineItem>())
+        var paginateFailure: String? = null
         val handle = timeline.addListener(
             object : TimelineListener {
                 override fun onUpdate(diff: List<TimelineDiff>) {
@@ -270,8 +287,12 @@ class LibraryRoomService(
             // SDK calls ignore cancellation: bound the wait, not the work.
             repeat(MAX_PAGES) {
                 val reachedStart = withTimeoutOrNull(PAGE_TIMEOUT_MS) {
-                    scope.async { runCatching { timeline.paginateBackwards(PAGE.toUShort()) }.getOrDefault(true) }.await()
-                } ?: true
+                    scope.async {
+                        runCatching { timeline.paginateBackwards(PAGE.toUShort()) }
+                            .onFailure { paginateFailure = "${it.javaClass.simpleName}: ${it.message}" }
+                            .getOrDefault(true)
+                    }.await()
+                } ?: true.also { paginateFailure = paginateFailure ?: "timeout" }
                 if (reachedStart) return@repeat
             }
             delay(SETTLE_MS)
@@ -279,7 +300,10 @@ class LibraryRoomService(
             runCatching { handle.cancel() }
             runCatching { timeline.close() }
         }
-        return synchronized(items) { items.toList() }
+        val seen = synchronized(items) { items.toList() }
+        val verdicts = seen.groupingBy { verdictOf(it, owner) }.eachCount()
+        logcat(LogPriority.INFO) { "library room: ${seen.size} timeline items for $owner, verdicts=$verdicts, paginate=${paginateFailure ?: "ok"}" }
+        return seen
             .mapNotNull { toEntry(it, owner) }
             .distinctBy { it.workId }
     }
@@ -292,6 +316,16 @@ class LibraryRoomService(
         is TimelineDiff.Append -> diff.values
         is TimelineDiff.Reset -> diff.values
         else -> emptyList()
+    }
+
+    /** Why an item of the room does or does not give an entry (for the logs). */
+    private fun verdictOf(item: TimelineItem, owner: String): String {
+        val event = item.asEvent() ?: return "not-an-event"
+        if (event.sender != owner) return "other-sender"
+        val msgLike = event.content as? TimelineItemContent.MsgLike ?: return "content:${event.content::class.simpleName}"
+        val message = msgLike.content.kind as? MsgLikeKind.Message ?: return "kind:${msgLike.content.kind::class.simpleName}"
+        val other = message.content.msgType as? MessageType.Other ?: return "msgtype:${message.content.msgType::class.simpleName}"
+        return if (LibraryEntryCodec.decode(other.msgtype, other.body) != null) "entry" else "undecodable:${other.msgtype}"
     }
 
     /** An entry counts only when its owner posted it: nobody else writes in a library room. */
@@ -319,7 +353,7 @@ class LibraryRoomService(
 
     private companion object {
         const val KEY_HIDDEN = "hidden_"
-        const val KEY_PUBLISHED = "published_"
+        const val KEY_PUBLISHED = "published2_"
         const val KEY_FRIENDS = "friends_"
         const val BATCH = 40
         const val PUBLISH_GAP_MS = 250L

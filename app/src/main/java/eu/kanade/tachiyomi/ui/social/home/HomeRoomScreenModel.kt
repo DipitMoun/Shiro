@@ -97,6 +97,12 @@ class HomeRoomScreenModel(
         }
     }
 
+    fun entryOf(workId: String): LibraryEntry? = library.entryFor(workId)
+
+    fun reloadThreads(ownerMxid: String) {
+        screenModelScope.launch { runCatching { loadThreads(ownerMxid) } }
+    }
+
     /** The threads of the owner of this room, each with its cover from the library room. */
     private suspend fun loadThreads(ownerMxid: String) {
         runCatching { library.refreshFriends() }
@@ -121,15 +127,21 @@ class HomeRoomScreenModel(
             title = card.title,
             posterUrl = entry?.coverUrl,
             episodes = emptyList(),
+            // The thread of this person, not the user's own thread of the same work.
+            initialAuthorMxid = card.thread.ownerMxid,
             medium = if (entry?.isManga == true) SocialChatMedium.MANGA else SocialChatMedium.ANIME,
         )
     }
 
-    fun send(text: String, mentions: List<WorkMention>) {
+    fun send(text: String, mentions: List<WorkMention>, inReplyToEventId: String? = null) {
         val body = text.trim()
         if (body.isEmpty()) return
         val present = WorkMentions.stillPresent(body, mentions)
-        screenModelScope.launch { controller.reply(body, null, present) }
+        screenModelScope.launch { controller.reply(body, inReplyToEventId, present) }
+    }
+
+    fun redact(eventId: String) {
+        screenModelScope.launch { controller.redact(eventId) }
     }
 
     fun sendImage(image: PickedImage) {

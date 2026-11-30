@@ -32,6 +32,8 @@ interface MatrixRoomTransport {
         invitees: List<String>,
         /** Only the owner can send events in the room (the library room). */
         readOnlyForMembers: Boolean = false,
+        /** False for a room whose content any device must read, including one that joins later (the library room). */
+        encrypted: Boolean = true,
     ): SocialResult<String>
 
     /**

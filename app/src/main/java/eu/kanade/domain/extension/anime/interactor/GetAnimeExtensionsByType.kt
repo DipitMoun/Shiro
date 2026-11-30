@@ -20,7 +20,8 @@ class GetAnimeExtensionsByType(
             extensionManager.installedExtensionsFlow,
             extensionManager.untrustedExtensionsFlow,
             extensionManager.availableExtensionsFlow,
-        ) { enabledLanguages, _installed, _untrusted, _available ->
+            preferences.hideNsfwExtensions().changes(),
+        ) { enabledLanguages, _installed, _untrusted, _available, hideNsfw ->
             val (updates, installed) = _installed
                 .filter { (showNsfwSources || !it.isNsfw) }
                 .sortedWith(
@@ -36,7 +37,9 @@ class GetAnimeExtensionsByType(
                 .filter { extension ->
                     _installed.none { it.pkgName == extension.pkgName } &&
                         _untrusted.none { it.pkgName == extension.pkgName } &&
-                        (showNsfwSources || !extension.isNsfw)
+                        (showNsfwSources || !extension.isNsfw) &&
+                        // The filter of the extensions screen: the +18 ones are not offered for install.
+                        !(hideNsfw && extension.isNsfw)
                 }
                 .flatMap { ext ->
                     ext.sources.filter { it.lang in enabledLanguages }

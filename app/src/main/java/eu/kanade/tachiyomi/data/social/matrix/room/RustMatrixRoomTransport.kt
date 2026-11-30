@@ -38,6 +38,7 @@ class RustMatrixRoomTransport(
         initialStateJson: String,
         invitees: List<String>,
         readOnlyForMembers: Boolean,
+        encrypted: Boolean,
     ): SocialResult<String> {
         val client = clientProvider() ?: return notAuthenticated()
 
@@ -46,7 +47,7 @@ class RustMatrixRoomTransport(
                 name = name,
                 topic = topic,
                 isDirect = false,
-                isEncrypted = true,
+                isEncrypted = encrypted,
                 visibility = RoomVisibility.Private,
                 preset = RoomPreset.PRIVATE_CHAT,
                 invite = invitees,

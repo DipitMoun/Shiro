@@ -2,6 +2,12 @@ package eu.kanade.tachiyomi.ui.social.home
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,7 +63,11 @@ import eu.kanade.tachiyomi.ui.social.ChatBubbleContent
 import eu.kanade.tachiyomi.ui.social.ChatComposer
 import eu.kanade.tachiyomi.ui.social.ChatDayDivider
 import eu.kanade.tachiyomi.ui.social.ChatImagePreparer
+import eu.kanade.tachiyomi.ui.social.ChatBackground
+import eu.kanade.tachiyomi.ui.social.ChatMessageActionsSheet
 import eu.kanade.tachiyomi.ui.social.ChatRow
+import eu.kanade.tachiyomi.ui.social.ParticipantAvatar
+import eu.kanade.tachiyomi.ui.social.ReplyComposerBanner
 import eu.kanade.tachiyomi.ui.social.MiniCover
 import eu.kanade.tachiyomi.ui.social.SocialChatFriend
 import eu.kanade.tachiyomi.ui.social.SocialChatMedium
@@ -86,7 +96,7 @@ class HomeRoomScreen(
         val state by model.state.collectAsStateWithLifecycle()
         val friends by model.friends.collectAsStateWithLifecycle()
         val selfAvatar by model.selfAvatar.collectAsStateWithLifecycle()
-        val cards by model.threadCards.collectAsStateWithLifecycle()
+        val listedCards by model.threadCards.collectAsStateWithLifecycle()
         val account = state.account
         val openMention = rememberWorkMentionHandler()
         val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -102,6 +112,29 @@ class HomeRoomScreen(
 
         val items = state.roomTimeline?.items.orEmpty()
         val selfMxid = account?.userId.orEmpty()
+        // The thread list of the server can lag or fail: the roots seen in the conversation count too.
+        val cards = remember(items, listedCards) {
+            val known = listedCards.map { it.thread.workId }.toSet()
+            val seen = items.mapNotNull { item ->
+                val reply = item as? SocialTimelineItem.ReplyItem ?: return@mapNotNull null
+                if (reply.sender != ownerMxid) return@mapNotNull null
+                val workId = eu.kanade.tachiyomi.data.social.home.WorkThreadRoot.workIdOf(reply.body) ?: return@mapNotNull null
+                if (workId in known) return@mapNotNull null
+                WorkThreadCard(
+                    thread = eu.kanade.tachiyomi.data.social.home.WorkThread(
+                        ownerMxid = ownerMxid,
+                        roomId = roomId,
+                        workId = workId,
+                        title = eu.kanade.tachiyomi.data.social.home.WorkThreadRoot.titleOf(reply.body),
+                        rootEventId = reply.eventId,
+                        replies = 0,
+                        latestAtMillis = reply.sentAt.toEpochMilli(),
+                    ),
+                    entry = model.entryOf(workId.value),
+                )
+            }.distinctBy { it.thread.workId }
+            listedCards + seen
+        }
         val participants = remember(friends, account?.userId, account?.displayName, selfAvatar) {
             buildMap {
                 friends.forEach { put(it.mxid, it) }
@@ -113,7 +146,29 @@ class HomeRoomScreen(
         val rows = remember(items, participants, selfMxid) { buildChatRows(items, selfMxid, participants, null) }
         val pending = remember { mutableStateListOf<Pair<String, String>>() }
         val listState = rememberLazyListState()
-        val title = ownerName ?: participants[ownerMxid]?.name ?: ownerMxid.substringBefore(':').removePrefix("@")
+        // A thread opens over this page, not as a new one: the room stays where it was underneath.
+        var opened by remember { mutableStateOf<WorkThreadCard?>(null) }
+        var lastOpened by remember { mutableStateOf<WorkThreadCard?>(null) }
+        val openThread: (WorkThreadCard) -> Unit = { card ->
+            lastOpened = card
+            opened = card
+        }
+        LaunchedEffect(opened) {
+            // The chat of a thread clears the active room when it leaves: it is this room again.
+            if (opened == null) SocialNotificationState.activeRoomId = roomId
+        }
+        val ownerParticipant = participants[ownerMxid]
+        val title = ownerName ?: ownerParticipant?.name ?: ownerMxid.substringBefore(':').removePrefix("@")
+        val isOwn = ownerMxid == selfMxid
+        val messageById = remember(items) { items.associateBy { it.eventId } }
+        var actionItem by remember { mutableStateOf<SocialTimelineItem?>(null) }
+        var replyTarget by remember { mutableStateOf<SocialTimelineItem?>(null) }
+        var customReactionTarget by remember { mutableStateOf<SocialTimelineItem?>(null) }
+        var customReactionText by remember { mutableStateOf("") }
+        var recentReactions by remember(context) {
+            mutableStateOf(eu.kanade.tachiyomi.ui.social.loadRecentReactions(context).ifEmpty { eu.kanade.tachiyomi.ui.social.defaultReactions })
+        }
+        val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
 
         // What was sent shows at once; it goes when the room gives it back.
         LaunchedEffect(items) {
@@ -127,6 +182,10 @@ class HomeRoomScreen(
         val newestEventId = items.lastOrNull()?.eventId
         LaunchedEffect(newestEventId) {
             if (newestEventId != null) model.markRead(roomId, newestEventId)
+        }
+        // A new message may be a thread root or a reply: read the thread list again.
+        LaunchedEffect(newestEventId, account?.userId) {
+            if (newestEventId != null) model.reloadThreads(ownerMxid)
         }
 
         val pickImage = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -143,13 +202,30 @@ class HomeRoomScreen(
             }
         }
 
+        Box(Modifier.fillMaxSize()) {
+        // The room of a person has their photo as background, like a work chat has its cover.
+        ChatBackground(posterUrl = ownerParticipant?.avatarBytes)
         Scaffold(
+            containerColor = androidx.compose.ui.graphics.Color.Transparent,
             topBar = {
                 TopAppBar(
+                    colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
+                        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                    ),
                     title = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            ParticipantAvatar(
+                                participant = ownerParticipant ?: fallbackParticipant(ownerMxid),
+                                size = 40.dp,
+                            )
+                            Spacer(Modifier.width(10.dp))
                         Column {
-                            Text("Salon de $title", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (ownerMxid == selfMxid) {
+                            Text(
+                                text = if (isOwn) "Mon salon" else "Salon de $title",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (isOwn) {
                                 Text(
                                     text = "Tes amis y écrivent. Un fil s'ouvre quand tu écris depuis la fiche d'une œuvre.",
                                     fontSize = 11.sp,
@@ -157,6 +233,7 @@ class HomeRoomScreen(
                                     maxLines = 2,
                                 )
                             }
+                        }
                         }
                     },
                     navigationIcon = {
@@ -174,10 +251,7 @@ class HomeRoomScreen(
                     .imePadding(),
             ) {
                 if (cards.isNotEmpty()) {
-                    WorksStrip(
-                        cards = cards,
-                        onOpen = { card -> model.chatContextFor(card)?.let { navigator.push(SocialChatScreen(it)) } },
-                    )
+                    ThreadBubbles(cards = cards, onOpen = { card -> openThread(card) })
                 }
 
                 LazyColumn(
@@ -199,7 +273,7 @@ class HomeRoomScreen(
                                     ThreadStartCard(
                                         card = cards.firstOrNull { it.thread.workId == rootWork },
                                         fallbackTitle = eu.kanade.tachiyomi.data.social.home.WorkThreadRoot.titleOf(reply.body),
-                                        onOpen = { card -> model.chatContextFor(card).let { navigator.push(SocialChatScreen(it)) } },
+                                        onOpen = { card -> openThread(card) },
                                     )
                                 } else Box(Modifier.padding(top = if (row.first) 6.dp else 0.dp)) {
                                     ChatBubble(
@@ -207,7 +281,7 @@ class HomeRoomScreen(
                                         content = ChatBubbleContent(
                                             text = reply?.body.orEmpty(),
                                             moments = emptyList(),
-                                            replyTarget = null,
+                                            replyTarget = reply?.inReplyToEventId?.let(messageById::get),
                                             image = reply?.media,
                                             mentions = reply?.mentions.orEmpty(),
                                         ),
@@ -224,9 +298,13 @@ class HomeRoomScreen(
                                         seen = row.seen,
                                         state = item.deliveryState,
                                         onOpenMoment = { _, _, _ -> },
-                                        onJumpTo = {},
-                                        onReply = {},
-                                        onLongPress = null,
+                                        onJumpTo = { id ->
+                                            rows.indexOfFirst { (it as? ChatRow.Message)?.item?.eventId == id }
+                                                .takeIf { it >= 0 }
+                                                ?.let { index -> scope.launch { listState.animateScrollToItem(index) } }
+                                        },
+                                        onReply = { replyTarget = item },
+                                        onLongPress = { actionItem = item },
                                         onReaction = { key -> model.react(item.eventId, key) },
                                         onOpenMention = openMention,
                                     )
@@ -274,6 +352,13 @@ class HomeRoomScreen(
                     )
                 }
 
+                replyTarget?.let { target ->
+                    ReplyComposerBanner(
+                        target = target,
+                        participants = participants,
+                        onDismiss = { replyTarget = null },
+                    )
+                }
                 ChatComposer(
                     draftKey = "home-$roomId",
                     chips = emptyList(),
@@ -291,12 +376,98 @@ class HomeRoomScreen(
                     },
                     onSend = { text, mentions ->
                         pending += "pending-${System.nanoTime()}" to text.trim()
-                        model.send(text, mentions)
+                        model.send(text, mentions, replyTarget?.eventId)
+                        replyTarget = null
                     },
                     mentionSource = model::suggest,
                     showCommands = false,
                 )
             }
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = opened != null,
+            enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) +
+                androidx.compose.animation.scaleIn(androidx.compose.animation.core.tween(260), initialScale = 0.9f),
+            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160)) +
+                androidx.compose.animation.scaleOut(androidx.compose.animation.core.tween(180), targetScale = 0.94f),
+        ) {
+            lastOpened?.let { card ->
+                val screen = remember(card.thread.workId, card.thread.ownerMxid) {
+                    SocialChatScreen(model.chatContextFor(card))
+                }
+                androidx.compose.runtime.DisposableEffect(screen) {
+                    onDispose { cafe.adriel.voyager.core.model.ScreenModelStore.onDispose(screen) }
+                }
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                        .pointerInput(Unit) { detectTapGestures { } },
+                ) {
+                    screen.ChatContent(onClose = { opened = null })
+                }
+            }
+        }
+        }
+
+        actionItem?.let { item ->
+            ChatMessageActionsSheet(
+                item = item,
+                mine = item.sender == selfMxid,
+                reactions = recentReactions,
+                onReact = { key ->
+                    model.react(item.eventId, key)
+                    recentReactions = eu.kanade.tachiyomi.ui.social.rememberRecentReaction(context, key)
+                    actionItem = null
+                },
+                onMoreReactions = {
+                    customReactionTarget = item
+                    customReactionText = ""
+                    actionItem = null
+                },
+                onCopy = {
+                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(eu.kanade.tachiyomi.ui.social.messageText(item)))
+                    actionItem = null
+                },
+                onReply = {
+                    replyTarget = item
+                    actionItem = null
+                },
+                onDelete = {
+                    model.redact(item.eventId)
+                    actionItem = null
+                },
+                onDismiss = { actionItem = null },
+            )
+        }
+
+        customReactionTarget?.let { target ->
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { customReactionTarget = null },
+                title = { Text("Ajouter une réaction") },
+                text = {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = customReactionText,
+                        onValueChange = { customReactionText = it.take(16) },
+                        label = { Text("Emoji ou texte") },
+                        singleLine = true,
+                    )
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(
+                        enabled = customReactionText.isNotBlank(),
+                        onClick = {
+                            val key = customReactionText.trim()
+                            model.react(target.eventId, key)
+                            recentReactions = eu.kanade.tachiyomi.ui.social.rememberRecentReaction(context, key)
+                            customReactionTarget = null
+                        },
+                    ) { Text("Ajouter") }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(onClick = { customReactionTarget = null }) { Text("Annuler") }
+                },
+            )
         }
     }
 }
@@ -337,42 +508,92 @@ private fun ThreadStartCard(card: WorkThreadCard?, fallbackTitle: String?, onOpe
     }
 }
 
-/** The works this person has a thread for: the cover, the title, how many replies. */
+/**
+ * The threads of this person as circles that nest into one another: the one with the latest message
+ * is the largest and on top, the older ones peek out behind it, smaller and smaller.
+ */
 @Composable
-private fun WorksStrip(cards: List<WorkThreadCard>, onOpen: (WorkThreadCard) -> Unit) {
-    Column(Modifier.fillMaxWidth()) {
-        Text(
-            text = "Œuvres",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 16.dp, top = 8.dp),
-        )
+private fun ThreadBubbles(cards: List<WorkThreadCard>, onOpen: (WorkThreadCard) -> Unit) {
+    val ordered = remember(cards) { cards.sortedByDescending { it.thread.latestAtMillis } }
+    val lead = ordered.firstOrNull() ?: return
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp)) {
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy((-12).dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            items(cards, key = { it.thread.workId.value }) { card ->
-                Column(
-                    modifier = Modifier
-                        .width(78.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { onOpen(card) },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box {
-                        MiniCover(card.entry?.coverUrl, width = 70)
-                        if (card.thread.replies > 0) {
-                            Badge(modifier = Modifier.align(Alignment.TopEnd).padding(2.dp)) { Text(card.thread.replies.toString()) }
-                        }
-                    }
-                    Text(
-                        text = card.title,
-                        fontSize = 11.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
+            itemsIndexed(ordered, key = { _, card -> card.thread.workId.value }) { index, card ->
+                ThreadBubble(
+                    card = card,
+                    size = bubbleSize(index),
+                    leading = index == 0,
+                    modifier = Modifier.zIndex((ordered.size - index).toFloat()),
+                    onClick = { onOpen(card) },
+                )
+            }
+        }
+        Column(Modifier.padding(horizontal = 18.dp, vertical = 6.dp)) {
+            Text(
+                text = lead.title,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val replies = lead.thread.replies
+            val ago = android.text.format.DateUtils.getRelativeTimeSpanString(
+                lead.thread.latestAtMillis,
+                System.currentTimeMillis(),
+                android.text.format.DateUtils.MINUTE_IN_MILLIS,
+            )
+            Text(
+                text = (if (replies > 0) "$replies réponse" + (if (replies > 1) "s" else "") + " · " else "") + ago,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** The size of the friend circles of the old rail. */
+private fun bubbleSize(rank: Int) = 38.dp
+
+@Composable
+private fun ThreadBubble(
+    card: WorkThreadCard,
+    size: androidx.compose.ui.unit.Dp,
+    leading: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    Box(modifier.size(size)) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .border(
+                    width = if (leading) 2.dp else 1.dp,
+                    color = if (leading) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                    shape = CircleShape,
+                )
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            val cover = card.entry?.coverUrl
+            if (cover != null) {
+                coil3.compose.AsyncImage(
+                    model = cover,
+                    contentDescription = card.title,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Text(
+                    text = card.title.firstOrNull()?.uppercase().orEmpty(),
+                    fontSize = (size.value * 0.34f).sp,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

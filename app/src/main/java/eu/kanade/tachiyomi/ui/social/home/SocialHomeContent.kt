@@ -79,6 +79,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -94,6 +95,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
@@ -129,7 +131,9 @@ import eu.kanade.tachiyomi.data.social.matrix.profile.SocialOwnProfile
 import eu.kanade.tachiyomi.data.social.matrix.room.SocialRoomService
 import eu.kanade.tachiyomi.data.social.matrix.session.MatrixSessionBootstrap
 import eu.kanade.tachiyomi.ui.social.makeQrCode
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -186,10 +190,26 @@ internal fun SocialHomeContent() {
         scope.launch { snackbar.showSnackbar(message) }
     }
 
+    // The page takes a sober colour from the connected account's picture.
+    val avatarLoader = remember { Injekt.get<SocialAvatarLoader>() }
+    val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val tint by produceState<Color?>(null, account?.userId, darkTheme) {
+        value = if (account == null) {
+            null
+        } else {
+            withContext(Dispatchers.Default) {
+                runCatching { avatarLoader.loadOwnAvatar(96) }.getOrNull()?.let { dominantTint(it, darkTheme) }
+            }
+        }
+    }
+
+    SocialBackdrop(tint) {
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             Column {
                 TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent),
                     title = { Text("Social") },
                     actions = {
                         IconButton(onClick = { navigator.push(SettingsSocialScreen()) }) {
@@ -198,7 +218,7 @@ internal fun SocialHomeContent() {
                     },
                 )
                 if (account != null) {
-                    PrimaryTabRow(selectedTabIndex = selectedTab) {
+                    PrimaryTabRow(selectedTabIndex = selectedTab, containerColor = Color.Transparent) {
                         Tab(
                             selected = selectedTab == TAB_SOCIAL,
                             onClick = { selectedTab = TAB_SOCIAL },
@@ -232,6 +252,7 @@ internal fun SocialHomeContent() {
                 onMessage = ::toast,
             )
         }
+    }
     }
 
     if (showAddSheet && account != null) {
@@ -424,17 +445,29 @@ private fun SignedInContent(
             } else {
                 val reelByAuthor = reels.associateBy { it.authorMxid }
                 val reserveStatus = friends.any { statuses[it.mxid] != null }
+                // Whoever posted a story or added a work most recently comes first.
+                val ordered = remember(friends, reels, feed) {
+                    val lastActivity = feed.groupBy { it.actorMxid }.mapValues { (_, list) -> list.maxOf { it.timestamp } }
+                    friends.sortedByDescending { friend ->
+                        maxOf(
+                            reelByAuthor[friend.mxid]?.items?.maxOfOrNull { it.postedAtMillis } ?: 0L,
+                            lastActivity[friend.mxid] ?: 0L,
+                        )
+                    }
+                }
+                // The stories play one person after the other, in this order.
+                val storyQueue = remember(ordered, reels) { ordered.map { it.mxid }.filter { it in reelByAuthor } }
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    items(friends, key = { it.mxid }) { friend ->
+                    items(ordered, key = { it.mxid }) { friend ->
                         FriendBubble(
                             friend = friend,
                             reel = reelByAuthor[friend.mxid],
                             status = statuses[friend.mxid],
                             reserveStatus = reserveStatus,
-                            onStory = { navigator.push(StoryViewerScreen(friend.mxid)) },
+                            onStory = { navigator.push(StoryViewerScreen(friend.mxid, storyQueue)) },
                             onOpen = {
                                 val room = homeRooms[friend.mxid]
                                 if (room != null) {
@@ -479,6 +512,34 @@ private fun SignedInContent(
                 )
             }
         }
+    }
+
+    if (showProfileSheet) {
+        SocialProfileSheet(
+            account = account,
+            onDismiss = { showProfileSheet = false },
+            onShowQr = onShowQr,
+            onMessage = onMessage,
+        )
+    }
+    if (showStatusSheet) {
+        SocialStatusSheet(
+            current = statuses[account.userId],
+            onDismiss = { showStatusSheet = false },
+            onSave = { text ->
+                showStatusSheet = false
+                scope.launch {
+                    val ok = statusService.setStatus(text)
+                    onMessage(
+                        when {
+                            !ok -> "Statut non publié : ton salon de stories n'est pas encore prêt, réessaie dans un instant"
+                            text.isNullOrBlank() -> "Statut effacé"
+                            else -> "Statut publié"
+                        },
+                    )
+                }
+            },
+        )
     }
 
     missingExtension?.let { (ref, activity) ->
@@ -563,7 +624,7 @@ private fun SelfHeader(
         Box {
             StoryRing(
                 ringed = hasStory,
-                unseen = false,
+                unseen = true,
                 modifier = Modifier
                     .clip(CircleShape)
                     .combinedClickable(

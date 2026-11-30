@@ -17,6 +17,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -47,6 +48,8 @@ class SharedLibraryScreen : Screen() {
         val service = remember { Injekt.get<LibraryRoomService>() }
         val entries by service.own.collectAsStateWithLifecycle()
         val scope = rememberCoroutineScope()
+        // Opening the screen makes sure the library is being read, whatever the listener did.
+        LaunchedEffect(Unit) { service.start() }
 
         Scaffold(
             topBar = {

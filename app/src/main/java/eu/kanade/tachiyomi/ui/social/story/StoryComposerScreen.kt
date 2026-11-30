@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -70,6 +71,7 @@ import eu.kanade.tachiyomi.data.social.story.PublishResult
 import eu.kanade.tachiyomi.data.social.story.QuotaWindow
 import eu.kanade.tachiyomi.data.social.story.SendVerdict
 import eu.kanade.tachiyomi.data.social.story.SocialStoryService
+import eu.kanade.tachiyomi.data.social.story.StoryContent
 import eu.kanade.tachiyomi.data.social.story.StoryLimits
 import eu.kanade.tachiyomi.data.social.story.StoryUpload
 import eu.kanade.tachiyomi.data.social.story.ThemeRef
@@ -114,9 +116,10 @@ class StoryComposerScreen : Screen() {
         var showQuota by remember { mutableStateOf(false) }
         var showMusic by remember { mutableStateOf(false) }
         var blocked by remember { mutableStateOf<SendVerdict?>(null) }
+        // A sound from AnimeThemes put over the photo or video being edited.
+        var sound by remember { mutableStateOf<ThemeRef?>(null) }
 
-        val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-            if (uri == null) return@rememberLauncherForActivityResult
+        fun open(uri: Uri) {
             loadingPick = true
             scope.launch {
                 val upload = prepareUpload(context, uri, service.maxFileBytes())
@@ -128,13 +131,17 @@ class StoryComposerScreen : Screen() {
             }
         }
 
+        val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            if (uri != null) open(uri)
+        }
+
         fun send(confirmed: Boolean = false) {
             val current = draft ?: return
             sending = true
             scope.launch {
                 val result = when (current) {
-                    is Draft.Media -> service.publishMedia(current.upload, caption, confirmed)
-                    is Draft.Music -> service.publishMusic(current.theme)
+                    is Draft.Media -> service.publishMedia(current.upload, caption, confirmed, sound)
+                    is Draft.Music -> service.publishMusic(current.theme, caption)
                 }
                 sending = false
                 when (result) {
@@ -158,6 +165,7 @@ class StoryComposerScreen : Screen() {
                 },
                 onMusic = { showMusic = true },
                 onQuota = { showQuota = true },
+                onPick = { open(it.uri) },
             )
         } else {
             EditorStep(
@@ -165,8 +173,11 @@ class StoryComposerScreen : Screen() {
                 caption = caption,
                 onCaption = { caption = it.take(280) },
                 sending = sending,
-                onBack = { draft = null; caption = "" },
+                onBack = { draft = null; caption = ""; sound = null },
                 onSend = { send() },
+                sound = sound,
+                onPickSound = { showMusic = true },
+                onClearSound = { sound = null },
             )
         }
 
@@ -176,7 +187,8 @@ class StoryComposerScreen : Screen() {
                 onDismiss = { showMusic = false },
                 onPicked = { theme ->
                     showMusic = false
-                    draft = Draft.Music(theme)
+                    // On a photo or a video it is the sound; alone it is the extract of the opening.
+                    if (draft is Draft.Media) sound = theme else draft = Draft.Music(theme)
                 },
             )
         }
@@ -197,6 +209,7 @@ private fun ChooseStep(
     onGallery: () -> Unit,
     onMusic: () -> Unit,
     onQuota: () -> Unit,
+    onPick: (GalleryItem) -> Unit,
 ) {
     Column(
         Modifier
@@ -219,19 +232,20 @@ private fun ChooseStep(
         }
         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             ChooseCard(Icons.Outlined.PhotoLibrary, "Galerie", "Photo ou vidéo", onGallery, Modifier.weight(1f))
-            ChooseCard(Icons.Outlined.MusicNote, "Musique", "Un OP ou un ED", onMusic, Modifier.weight(1f))
+            ChooseCard(Icons.Outlined.MusicNote, "Extrait d'OP / ED", "La vidéo du générique", onMusic, Modifier.weight(1f))
         }
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Text(
+            "Récents · les stories durent 24 h. Un extrait de générique ne compte pas dans ton quota d'envoi.",
+            color = Color.White.copy(alpha = 0.6f),
+            fontSize = 12.sp,
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+        )
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            StoryGallery(onPick = onPick, modifier = Modifier.fillMaxSize())
             if (loading) {
-                CircularProgressIndicator(color = Color.White)
-            } else {
-                Text(
-                    "Les stories durent 24 h. Une photo ou une vidéo compte dans ton quota d'envoi ; un extrait musical n'en consomme pas.",
-                    color = Color.White.copy(alpha = 0.6f),
-                    fontSize = 13.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 36.dp),
-                )
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = Color.White)
+                }
             }
         }
     }
@@ -268,7 +282,12 @@ private fun EditorStep(
     sending: Boolean,
     onBack: () -> Unit,
     onSend: () -> Unit,
+    sound: ThemeRef? = null,
+    onPickSound: () -> Unit = {},
+    onClearSound: () -> Unit = {},
 ) {
+    // The sound plays while the author looks at the draft, as the friends will hear it.
+    if (draft is Draft.Media) rememberThemeSound(sound, paused = false)
     val avatars = remember { Injekt.get<SocialAvatarLoader>() }
     val ownAvatar by produceState<ByteArray?>(null) { value = runCatching { avatars.loadOwnAvatar(64) }.getOrNull() }
 
@@ -290,7 +309,7 @@ private fun EditorStep(
         ) {
             when (draft) {
                 is Draft.Media -> MediaPreview(draft.upload)
-                is Draft.Music -> MusicPreview(draft.theme)
+                is Draft.Music -> MusicPreview(draft.theme, hasCaption = true)
             }
             // Back button, round and dark like Instagram's.
             Box(
@@ -305,6 +324,38 @@ private fun EditorStep(
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour", tint = Color.White)
             }
             if (draft is Draft.Media) {
+                // Add a sound, or show the one chosen with a way to drop it.
+                Row(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(14.dp)
+                        .height(46.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.5f))
+                        .clickable(onClick = onPickSound)
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Outlined.MusicNote, "Ajouter un son", tint = Color.White, modifier = Modifier.size(22.dp))
+                    if (sound != null) {
+                        Text(
+                            text = sound.label ?: "Son choisi",
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = 8.dp).widthIn(max = 150.dp),
+                        )
+                        Icon(
+                            Icons.Filled.Close,
+                            "Retirer le son",
+                            tint = Color.White,
+                            modifier = Modifier.padding(start = 8.dp).size(18.dp).clickable(onClick = onClearSound),
+                        )
+                    }
+                }
+            }
+            run {
                 Box(
                     Modifier
                         .align(Alignment.BottomStart)
@@ -379,17 +430,9 @@ private fun MediaPreview(upload: StoryUpload) {
 }
 
 @Composable
-private fun MusicPreview(theme: ThemeRef) {
-    Box(
-        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF2A1B5E), Color(0xFF0B0B14)))),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(Icons.Outlined.MusicNote, null, tint = Color.White, modifier = Modifier.size(64.dp))
-            Text(theme.label ?: "Extrait musical", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-            Text("À partir de ${theme.startSeconds / 60}:${"%02d".format(theme.startSeconds % 60)}", color = Color.White.copy(alpha = 0.7f))
-        }
-    }
+private fun MusicPreview(theme: ThemeRef, hasCaption: Boolean) {
+    // Same card and same sound as what the friends will get.
+    StoryMusic(StoryContent.Music(theme), paused = false, modifier = Modifier.fillMaxSize(), lift = if (hasCaption) 72.dp else 0.dp)
 }
 
 // --------------------------------------------------------------------------- picking

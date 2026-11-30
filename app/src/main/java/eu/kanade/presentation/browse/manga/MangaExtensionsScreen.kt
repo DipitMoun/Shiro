@@ -601,6 +601,7 @@ class MangaExtensionsSection internal constructor(
     val actions: MangaExtensionsActions,
     internal val trust: MutableState<MangaExtension.Untrusted?>,
     internal val availableOpen: MutableState<Boolean>,
+    internal val installedOpen: MutableState<Boolean>,
     internal val installGranted: Boolean,
 )
 
@@ -611,8 +612,9 @@ fun rememberMangaExtensionsSection(
 ): MangaExtensionsSection {
     val trust = remember { mutableStateOf<MangaExtension.Untrusted?>(null) }
     val availableOpen = rememberSaveable { mutableStateOf(false) }
+    val installedOpen = rememberSaveable { mutableStateOf(false) }
     val installGranted = rememberRequestPackageInstallsPermissionState(initialValue = true)
-    return MangaExtensionsSection(state, actions, trust, availableOpen, installGranted)
+    return MangaExtensionsSection(state, actions, trust, availableOpen, installedOpen, installGranted)
 }
 
 /** The trust dialog of the section, outside the list. */
@@ -660,18 +662,6 @@ fun LazyListScope.mangaExtensionsSection(section: MangaExtensionsSection) {
             }
         }
     }
-    item(key = "extensions-search", contentType = "search") {
-        OutlinedTextField(
-            value = state.searchQuery.orEmpty(),
-            onValueChange = { actions.onSearch(it.ifEmpty { null }) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = MaterialTheme.padding.medium, vertical = 4.dp),
-            placeholder = { Text(stringResource(MR.strings.action_search_hint)) },
-            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-            singleLine = true,
-        )
-    }
     if (!section.installGranted && state.installer?.requiresSystemPermission == true) {
         item(key = "extension-permissions-warning") {
             val context = LocalContext.current
@@ -700,7 +690,35 @@ fun LazyListScope.mangaExtensionsSection(section: MangaExtensionsSection) {
             val (available, local) = state.items.entries.partition { (_, items) ->
                 items.firstOrNull()?.extension is MangaExtension.Available
             }
-            local.forEach { (header, items) -> extensionGroup(section, header, items) }
+            local.forEach { (header, items) ->
+                val installedGroup = header is MangaExtensionUiModel.Header.Resource && header.textRes == MR.strings.ext_installed
+                if (installedGroup) {
+                    // The installed ones fold away like the available ones: the updates stay in sight.
+                    val open = section.installedOpen.value
+                    item(key = "extensions-installed-toggle", contentType = "header") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { section.installedOpen.value = !section.installedOpen.value }
+                                .padding(horizontal = MaterialTheme.padding.medium, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Installées (${items.size})",
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.header,
+                            )
+                            Icon(
+                                imageVector = if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                                contentDescription = null,
+                            )
+                        }
+                    }
+                    if (open) extensionGroup(section, header, items, showHeader = false)
+                } else {
+                    extensionGroup(section, header, items)
+                }
+            }
             if (available.isNotEmpty()) {
                 val count = available.sumOf { it.value.size }
                 val open = section.availableOpen.value || searching
@@ -733,9 +751,10 @@ private fun LazyListScope.extensionGroup(
     section: MangaExtensionsSection,
     header: MangaExtensionUiModel.Header,
     items: List<MangaExtensionUiModel.Item>,
+    showHeader: Boolean = true,
 ) {
     val actions = section.actions
-    item(contentType = "header", key = "extensionHeader-${header.hashCode()}") {
+    if (showHeader) item(contentType = "header", key = "extensionHeader-${header.hashCode()}") {
         when (header) {
             is MangaExtensionUiModel.Header.Resource -> {
                 val action: @Composable RowScope.() -> Unit =

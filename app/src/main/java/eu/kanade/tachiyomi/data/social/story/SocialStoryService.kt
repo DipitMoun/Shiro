@@ -24,6 +24,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import logcat.LogPriority
 import org.matrix.rustcomponents.sdk.Client
 import org.matrix.rustcomponents.sdk.DateDividerMode
@@ -102,6 +106,9 @@ class SocialStoryService(
     private val roomMutex = Mutex()
 
     private val items = MutableStateFlow<List<StoryItem>>(emptyList())
+
+    /** Stories just sent, kept until the room gives them back. */
+    private val optimistic = Collections.synchronizedList(mutableListOf<StoryItem>())
     private val seen = MutableStateFlow<Map<String, Long>>(emptyMap())
 
     private val _reels = MutableStateFlow<List<StoryReel>>(emptyList())
@@ -165,9 +172,31 @@ class SocialStoryService(
             found += readRecent(room)
         }
         _roomIds.value = roomByOwner
-        items.value = found.distinctBy { it.eventId }
+        val foundIds = found.mapTo(mutableSetOf()) { it.eventId }
+        val now = System.currentTimeMillis()
+        val pendingEcho = synchronized(optimistic) {
+            optimistic.removeAll { it.eventId in foundIds || now - it.postedAtMillis > OPTIMISTIC_MS }
+            optimistic.toList()
+        }
+        items.value = (found + pendingEcho).distinctBy { it.eventId }
+        logcat(LogPriority.INFO) { "stories read: ${found.size} in rooms, ${pendingEcho.size} waiting for their echo, own rooms ${ownRoomIds.size}" }
         rebuild()
         removeExpiredOwn(self, found.filter { it.authorMxid == self }, ownRoomIds.firstOrNull())
+    }
+
+    /**
+     * The message just sent is still a local echo for a moment (no event id yet, so it is not read as
+     * a story): read again a few times until one more story of ours shows.
+     */
+    private suspend fun refreshUntilOwnGrows() {
+        val self = selfMxid() ?: return
+        val before = _reels.value.firstOrNull { it.authorMxid == self }?.items?.size ?: 0
+        for (wait in RETRY_WAITS_MS) {
+            delay(wait)
+            refresh()
+            val now = _reels.value.firstOrNull { it.authorMxid == self }?.items?.size ?: 0
+            if (now > before) return
+        }
     }
 
     /** The bytes of a photo or a video story (a music story has none). */
@@ -178,6 +207,9 @@ class SocialStoryService(
             .onFailure { logcat(LogPriority.WARN, it) { "story media failed: ${item.eventId}" } }
             .getOrNull()
     }
+
+    /** Timestamp of the last story of [authorMxid] the user watched (0 when none). */
+    fun seenUpTo(authorMxid: String): Long = seen.value[authorMxid] ?: 0L
 
     fun markSeen(authorMxid: String, upToMillis: Long) {
         val self = selfMxid() ?: return
@@ -209,7 +241,12 @@ class SocialStoryService(
     }
 
     /** Sends a photo or a short video to our story room, if the quota allows it. */
-    suspend fun publishMedia(upload: StoryUpload, caption: String?, confirmed: Boolean = false): PublishResult {
+    suspend fun publishMedia(
+        upload: StoryUpload,
+        caption: String?,
+        confirmed: Boolean = false,
+        theme: ThemeRef? = null,
+    ): PublishResult {
         val self = selfMxid() ?: return PublishResult.Failed("Pas de compte Matrix connecté")
         val verdict = verdictFor(upload.bytes.size.toLong())
         when (verdict) {
@@ -230,7 +267,7 @@ class SocialStoryService(
                     formattedCaption = null,
                     mentions = null,
                     inReplyTo = null,
-                    extraContentJson = null,
+                    extraContentJson = theme?.let { """{"${ThemeRef.EXTRA_FIELD}":${it.encode()}}""" },
                 )
                 if (upload.isVideo) {
                     val info = VideoInfo(
@@ -261,7 +298,7 @@ class SocialStoryService(
                 runCatching { timeline.close() }
             }
             addRecord(self, SentRecord(System.currentTimeMillis(), upload.bytes.size.toLong()))
-            scope.launch { refresh() }
+            scope.launch { refreshUntilOwnGrows() }
             PublishResult.Sent
         } catch (t: Throwable) {
             logcat(LogPriority.WARN, t) { "story publish failed" }
@@ -270,17 +307,24 @@ class SocialStoryService(
     }
 
     /** Shares an extract of a theme: a few bytes of reference, nothing counted against the quota. */
-    suspend fun publishMusic(theme: ThemeRef): PublishResult {
+    suspend fun publishMusic(theme: ThemeRef, caption: String? = null): PublishResult {
+        val text = caption?.trim()?.takeIf { it.isNotEmpty() }
         val self = selfMxid() ?: return PublishResult.Failed("Pas de compte Matrix connecté")
         val client = session.clientOrNull() ?: return PublishResult.Failed("Pas de connexion Matrix")
         val roomId = ownRoomId(client, self) ?: return PublishResult.Failed("Salon des stories introuvable")
         val content = kotlinx.serialization.json.buildJsonObject {
             put("msgtype", kotlinx.serialization.json.JsonPrimitive(ThemeRef.MSGTYPE))
             put("body", kotlinx.serialization.json.JsonPrimitive(theme.encode()))
+            if (text != null) put(ThemeRef.CAPTION_FIELD, kotlinx.serialization.json.JsonPrimitive(text))
         }.toString()
         return when (val sent = transport.sendMessage(roomId, content)) {
             is SocialResult.Success -> {
-                scope.launch { refresh() }
+                // Shown at once: the story is read back from the room a moment later.
+                val item = StoryItem(sent.value, self, System.currentTimeMillis(), text, StoryContent.Music(theme))
+                optimistic += item
+                items.value = (items.value + item).distinctBy { it.eventId }
+                rebuild()
+                scope.launch { refreshUntilOwnGrows() }
                 PublishResult.Sent
             }
             is SocialResult.Failure -> PublishResult.Failed(sent.error.toString())
@@ -449,6 +493,7 @@ class SocialStoryService(
         val msgLike = event.content as? TimelineItemContent.MsgLike ?: return null
         val message = msgLike.content.kind as? MsgLikeKind.Message ?: return null
         val posted = event.timestamp.toLong()
+        val sound = soundOf(event)
 
         val content: StoryContent
         val caption: String?
@@ -465,6 +510,7 @@ class SocialStoryService(
                     height = info?.height?.toInt(),
                     durationMs = null,
                     sizeBytes = info?.size?.toLong(),
+                    theme = sound,
                 )
             }
             is MessageType.Video -> {
@@ -479,23 +525,44 @@ class SocialStoryService(
                     height = info?.height?.toInt(),
                     durationMs = info?.duration?.toMillis(),
                     sizeBytes = info?.size?.toLong(),
+                    theme = sound,
                 )
             }
             is MessageType.Other -> {
                 if (type.msgtype != ThemeRef.MSGTYPE) return null
-                caption = null
-                content = StoryContent.Music(ThemeRef.decode(type.body) ?: return null)
+                caption = captionOf(event)
+                content = StoryContent.Music(
+                    ThemeRef.decode(type.body)
+                        ?: return null.also { logcat(LogPriority.WARN) { "music story unreadable: ${type.body.take(120)}" } },
+                )
             }
             else -> return null
         }
         return StoryItem(eventId, event.sender, posted, caption, content)
     }
 
+    /** The caption of an extract story, read from the raw event. */
+    private fun captionOf(event: org.matrix.rustcomponents.sdk.EventTimelineItem): String? = runCatching {
+        val raw = event.lazyProvider.latestJson() ?: return null
+        val content = Json.parseToJsonElement(raw).jsonObject["content"]?.jsonObject ?: return null
+        content[ThemeRef.CAPTION_FIELD]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+    }.getOrNull()
+
+    /** The sound a photo or video story carries, read from the raw event. */
+    private fun soundOf(event: org.matrix.rustcomponents.sdk.EventTimelineItem): ThemeRef? = runCatching {
+        val raw = event.lazyProvider.latestJson() ?: return null
+        val content = Json.parseToJsonElement(raw).jsonObject["content"]?.jsonObject ?: return null
+        val field = content[ThemeRef.EXTRA_FIELD] ?: return null
+        ThemeRef.decode(field.toString())
+    }.getOrNull()
+
     private fun selfMxid(): String? = (session.state.value as? SocialSessionState.Authenticated)?.account?.userId
 
     private companion object {
+        const val OPTIMISTIC_MS = 120_000L
         const val PAGE = 40
         const val PAGINATE_TIMEOUT_MS = 5_000L
         const val SETTLE_MS = 400L
+        val RETRY_WAITS_MS = listOf(1_500L, 3_000L, 5_000L, 8_000L, 15_000L)
     }
 }

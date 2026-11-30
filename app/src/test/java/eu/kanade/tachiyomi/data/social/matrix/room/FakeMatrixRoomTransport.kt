@@ -35,6 +35,7 @@ class FakeMatrixRoomTransport : MatrixRoomTransport {
         initialStateJson: String,
         invitees: List<String>,
         readOnlyForMembers: Boolean,
+        encrypted: Boolean,
     ): SocialResult<String> {
         createRoomCalls++
         lastCreateRoomName = name

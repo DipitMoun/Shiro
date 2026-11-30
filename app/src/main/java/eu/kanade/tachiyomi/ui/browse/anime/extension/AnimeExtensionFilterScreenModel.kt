@@ -38,16 +38,18 @@ class AnimeExtensionFilterScreenModel(
             combine(
                 getExtensionLanguages.subscribe(),
                 preferences.enabledLanguages().changes(),
-            ) { a, b -> a to b }
+                preferences.hideNsfwExtensions().changes(),
+            ) { a, b, c -> Triple(a, b, c) }
                 .catch { throwable ->
                     logcat(LogPriority.ERROR, throwable)
                     _events.send(AnimeExtensionFilterEvent.FailedFetchingLanguages)
                 }
-                .collectLatest { (extensionLanguages, enabledLanguages) ->
+                .collectLatest { (extensionLanguages, enabledLanguages, hideNsfw) ->
                     mutableState.update {
                         AnimeExtensionFilterState.Success(
                             languages = extensionLanguages.toImmutableList(),
                             enabledLanguages = enabledLanguages.toImmutableSet(),
+                            hideNsfw = hideNsfw,
                         )
                     }
                 }
@@ -56,6 +58,11 @@ class AnimeExtensionFilterScreenModel(
 
     fun toggle(language: String) {
         toggleLanguage.await(language)
+    }
+
+    fun toggleHideNsfw() {
+        val pref = preferences.hideNsfwExtensions()
+        pref.set(!pref.get())
     }
 }
 
@@ -72,6 +79,7 @@ sealed interface AnimeExtensionFilterState {
     data class Success(
         val languages: ImmutableList<String>,
         val enabledLanguages: ImmutableSet<String> = persistentSetOf(),
+        val hideNsfw: Boolean = true,
     ) : AnimeExtensionFilterState {
 
         val isEmpty: Boolean

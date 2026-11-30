@@ -19,6 +19,8 @@ sealed interface StoryContent {
         val height: Int?,
         val durationMs: Long?,
         val sizeBytes: Long?,
+        /** A sound from AnimeThemes played over the photo or the video, when the author chose one. */
+        val theme: ThemeRef? = null,
     ) : StoryContent
 
     data class Music(val theme: ThemeRef) : StoryContent
@@ -37,10 +39,33 @@ data class ThemeRef(
     @SerialName("t") val label: String? = null,
     /** "OP1", "ED2"…: lets a backup source find the title and artist when AnimeThemes is down. */
     @SerialName("sl") val slug: String? = null,
+    /**
+     * How long the extract plays, in seconds: absent is the 15 s of the first stories, 0 is up to
+     * the end of the theme, anything else is a segment of that length.
+     */
+    @SerialName("d") val lengthSeconds: Int? = null,
 ) {
     fun encode(): String = JSON.encodeToString(serializer(), this)
 
+    /** How long the story lasts, in ms, for a theme of [totalMs]: from the start to the end of the segment. */
+    fun windowMs(totalMs: Int): Int {
+        val left = (totalMs - startSeconds * 1000).coerceAtLeast(2_000)
+        return when (val length = lengthSeconds) {
+            null -> minOf(DEFAULT_SECONDS * 1000, left)
+            0 -> left
+            else -> minOf(length * 1000, left)
+        }
+    }
+
     companion object {
+        /** Field of a photo or video message that carries its sound. */
+        const val EXTRA_FIELD = "org.shiro.story.theme"
+
+        /** Field of an extract story that carries its caption (the body holds the theme). */
+        const val CAPTION_FIELD = "org.shiro.story.caption"
+
+        const val DEFAULT_SECONDS = 15
+
         /** Custom message type of a music story. */
         const val MSGTYPE = "org.shiro.story.theme"
 

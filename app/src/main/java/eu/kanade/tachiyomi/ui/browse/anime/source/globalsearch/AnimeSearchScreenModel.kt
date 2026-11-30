@@ -83,8 +83,14 @@ abstract class AnimeSearchScreenModel(
     }
 
     open fun getEnabledSources(): List<AnimeSource> {
+        // The +18 filter of the extensions: their sources are left out of the search too.
+        val nsfwSources = if (preferences.hideNsfwExtensions().get()) {
+            extensionManager.installedExtensionsFlow.value.filter { it.isNsfw }.flatMap { it.sources }.map { it.id }.toSet()
+        } else {
+            emptySet()
+        }
         return sourceManager.getAll()
-            .filter { it.lang in enabledLanguages && "${it.id}" !in disabledSources }
+            .filter { it.lang in enabledLanguages && "${it.id}" !in disabledSources && it.id !in nsfwSources }
             .sortedWith(
                 compareBy(
                     { "${it.id}" !in pinnedSources },

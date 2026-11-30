@@ -78,7 +78,10 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
 @Composable
-fun Screen.mangaSourcesTab(extensionsScreenModel: MangaExtensionsScreenModel): TabContent {
+fun Screen.mangaSourcesTab(
+    extensionsScreenModel: MangaExtensionsScreenModel,
+    onPosterTint: (androidx.compose.ui.graphics.Color?) -> Unit = {},
+): TabContent {
     val navigator = LocalNavigator.currentOrThrow
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -209,6 +212,7 @@ fun Screen.mangaSourcesTab(extensionsScreenModel: MangaExtensionsScreenModel): T
                     )
                 },
                 onOpenWork = screenModel::open,
+                onPosterTint = onPosterTint,
                 extras = {
                     mangaExtensionsSection(extensionsSection)
                     mangaMigrationSection(

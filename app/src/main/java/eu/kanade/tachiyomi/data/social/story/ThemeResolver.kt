@@ -36,6 +36,7 @@ data class ThemePlayback(
     val metadata: ThemeMetadata,
     val streamUrl: String?,
     val degraded: Boolean,
+    val videoUrl: String? = null,
 )
 
 /** Reads the texts Jikan gives for the openings and endings of an anime. */
@@ -94,6 +95,7 @@ class ThemeResolver(
             ),
             streamUrl = theme?.stream?.streamUrl,
             degraded = theme == null,
+            videoUrl = theme?.videoUrl,
         )
     }
 

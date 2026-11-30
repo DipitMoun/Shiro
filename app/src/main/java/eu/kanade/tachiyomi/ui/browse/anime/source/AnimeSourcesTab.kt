@@ -79,7 +79,10 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
 @Composable
-fun Screen.animeSourcesTab(extensionsScreenModel: AnimeExtensionsScreenModel): TabContent {
+fun Screen.animeSourcesTab(
+    extensionsScreenModel: AnimeExtensionsScreenModel,
+    onPosterTint: (androidx.compose.ui.graphics.Color?) -> Unit = {},
+): TabContent {
     val navigator = LocalNavigator.currentOrThrow
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -218,6 +221,7 @@ fun Screen.animeSourcesTab(extensionsScreenModel: AnimeExtensionsScreenModel): T
                     )
                 },
                 onOpenWork = screenModel::open,
+                onPosterTint = onPosterTint,
                 extras = {
                     animeExtensionsSection(extensionsSection)
                     animeMigrationSection(

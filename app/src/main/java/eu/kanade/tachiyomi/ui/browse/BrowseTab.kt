@@ -10,6 +10,10 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import cafe.adriel.voyager.core.model.rememberScreenModel
@@ -92,9 +96,13 @@ data object BrowseTab : Tab {
         val animeExtensionsScreenModel = rememberScreenModel { AnimeExtensionsScreenModel() }
         val animeExtensionsState by animeExtensionsScreenModel.state.collectAsState()
 
+        // The colour of the carousel poster on screen, one per page: it tints the top of the Explorer.
+        var animeTint by remember { mutableStateOf<Color?>(null) }
+        var mangaTint by remember { mutableStateOf<Color?>(null) }
+
         val tabs = persistentListOf(
-            animeSourcesTab(animeExtensionsScreenModel),
-            mangaSourcesTab(mangaExtensionsScreenModel),
+            animeSourcesTab(animeExtensionsScreenModel) { animeTint = it },
+            mangaSourcesTab(mangaExtensionsScreenModel) { mangaTint = it },
         )
 
         val state = rememberPagerState { tabs.size }
@@ -108,6 +116,7 @@ data object BrowseTab : Tab {
             animeSearchQuery = animeExtensionsState.searchQuery,
             onChangeAnimeSearchQuery = animeExtensionsScreenModel::search,
             scrollable = true,
+            backdropTints = listOf(animeTint, mangaTint),
         )
         LaunchedEffect(Unit) {
             switchToTabNumberChannel.receiveAsFlow()

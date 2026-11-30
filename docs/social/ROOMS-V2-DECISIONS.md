@@ -51,7 +51,7 @@ couple auteur/œuvre, un fil par épisode).
     activité, stories). L'activité est un flux qui notifie ; la bibliothèque est un état permanent,
     une entrée par œuvre, que l'on peut modifier ou retirer sans toucher à l'historique d'activité.
 12. **Covers sans adresse web** (locale, Telegram) : une miniature d'environ 300 px est envoyée dans le
-    salon bibliothèque, chiffrée comme le reste. Les covers avec adresse web gardent l'adresse.
+    salon bibliothèque (non chiffré, voir ci-dessous). Les covers avec adresse web gardent l'adresse.
 13. **Un ami sans l'œuvre peut écrire dans le fil.** Le fil lui montre la cover et le titre, et
     propose « Ajouter à ma bibliothèque » : grâce au salon bibliothèque (identifiants, extension,
     sources), l'app retrouve la bonne œuvre toute seule, comme pour « Voir l'œuvre » aujourd'hui.
@@ -104,3 +104,10 @@ salons, partage d'historique, lecture des fils) reste à vérifier sur télépho
 - **Partage d'historique** : `enableShareHistoryOnInvite(true)` est activé pour tout le client (voir plus haut
   la réserve sur les autres salons à historique partagé).
 - **Anciens salons** : quittés une fois, après la création du salon global, et les liens locaux effacés.
+
+## Résultat de l’essai du 30/11/2026
+
+Un appareil arrivé après l’envoi ne lit pas l’historique d’un salon chiffré : le serveur renvoyait 73 messages chiffrés de Moun,
+le SDK n’en affichait aucun (pas même comme illisibles) et la page bibliothèque restait vide. Le salon bibliothèque est donc
+**non chiffré** (sujet `shiro:library2:`, sur invitation, lecture seule pour les amis). Les anciens salons `shiro:library:` sont
+quittés une fois. Le partage d’historique à l’invitation reste à essayer pour les salons de discussion, qui restent chiffrés.

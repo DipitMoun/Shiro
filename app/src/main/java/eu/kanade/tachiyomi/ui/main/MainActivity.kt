@@ -519,6 +519,28 @@ class MainActivity : BaseActivity() {
             )
         }
 
+        // A comic archive or a video opened with Shiro: put in the local source, then its entry opens.
+        val incoming = IncomingMediaImporter.parse(this, intent)
+        if (incoming != null) {
+            toast("Import de ${incoming.name}…")
+            lifecycleScope.launch {
+                when (val result = IncomingMediaImporter.import(applicationContext, incoming)) {
+                    is ImportResult.Comic -> {
+                        navigator.popUntilRoot()
+                        navigator.push(MangaScreen(result.mangaId, true))
+                    }
+                    is ImportResult.Video -> {
+                        navigator.popUntilRoot()
+                        navigator.push(AnimeScreen(result.animeId, true))
+                    }
+                    is ImportResult.Failed -> toast(result.reason)
+                }
+            }
+            intent.data = null
+            ready = true
+            return true
+        }
+
         // A backup file opened or shared from elsewhere: copied here, then the restore screen opens on it.
         val backupUri = incomingBackupUri(intent)
         if (backupUri != null) {

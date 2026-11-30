@@ -59,6 +59,21 @@ class SocialMessageNotifier(
             return false
         }
 
+        // The level chosen for the room: everything, only the mentions of the user, or nothing.
+        when (eu.kanade.tachiyomi.data.social.home.RoomNotificationLevels.get(context, roomId)) {
+            eu.kanade.tachiyomi.data.social.home.NotificationLevel.SILENT -> {
+                logcat(LogPriority.INFO) { "skip $eventId: room is silent" }
+                return false
+            }
+            eu.kanade.tachiyomi.data.social.home.NotificationLevel.MENTIONS -> {
+                if (!eu.kanade.tachiyomi.data.social.home.RoomNotificationLevels.mentions(body, selfMxid)) {
+                    logcat(LogPriority.INFO) { "skip $eventId: room limited to mentions" }
+                    return false
+                }
+            }
+            eu.kanade.tachiyomi.data.social.home.NotificationLevel.ALL -> Unit
+        }
+
         // Already reading this conversation: no notification.
         if (SocialNotificationState.isAppForeground && SocialNotificationState.activeRoomId == roomId) {
             logcat(LogPriority.INFO) { "skip $eventId: conversation open" }
