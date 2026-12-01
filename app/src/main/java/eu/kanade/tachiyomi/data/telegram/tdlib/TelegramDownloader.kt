@@ -87,10 +87,7 @@ class TelegramDownloader(
         return download(fileId, expectedSize, destination = null, priority = priority)
     }
 
-    /**
-     * TODO(UI) : collecter ce Flow dans un ViewModel/notifier et afficher la progression.
-     * TODO(Phase 3) : déplacer le téléchargement dans un ForegroundService pour les gros fichiers.
-     */
+    /** Télécharge un fichier TDLib ; la progression est émise par le flux. */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun download(
         fileId: Int,

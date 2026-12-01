@@ -42,6 +42,8 @@ data class TelegramChannelIndex(
     /** Vrai si l'index doit être reconstruit depuis Telegram (fichiers ignorés
      *  par une ancienne classification, par exemple). */
     val needsRescan: Boolean = false,
+    /** Photo du canal, téléchargée par TDLib (chemin local), pour la bannière. */
+    val photoPath: String? = null,
     val files: List<TelegramIndexedFile> = emptyList(),
     val works: List<TelegramWorkEntry> = emptyList(),
 ) {
@@ -80,6 +82,8 @@ data class TelegramWorkSummary(
     val episodeCount: Int = 0,
     val lastFileDate: Long = 0L,
     val resolved: Boolean = false,
+    /** Pourquoi l'œuvre n'est pas reconnue (meilleur candidat, erreur réseau…). */
+    val reason: String? = null,
     /** Identités des fichiers, utilisées pour dédupliquer une fusion. */
     val fileKeys: List<String> = emptyList(),
     /** Clés d'épisodes uniques, utilisées pour le compteur d'une fusion. */
@@ -101,6 +105,7 @@ data class TelegramChannelSummary(
     val historyComplete: Boolean = false,
     val isMember: Boolean? = null,
     val isForum: Boolean = false,
+    val photoPath: String? = null,
     /** 0 = ancien résumé sans la liste des œuvres. */
     val summaryVersion: Int = 0,
     val works: List<TelegramWorkSummary> = emptyList(),
@@ -124,6 +129,7 @@ fun TelegramChannelIndex.toSummary(): TelegramChannelSummary {
         historyComplete = historyComplete,
         isMember = isMember,
         isForum = isForum,
+        photoPath = photoPath,
         summaryVersion = SUMMARY_VERSION,
         works = works.map { work ->
             val workFiles = filesByWork[work.id].orEmpty()
@@ -139,6 +145,7 @@ fun TelegramChannelIndex.toSummary(): TelegramChannelSummary {
                 episodeCount = work.episodeCount,
                 lastFileDate = work.lastFileDate,
                 resolved = !work.isUnresolved,
+                reason = work.unresolvedReason(),
                 fileKeys = workFiles.map { it.identityKey() }.distinct(),
                 episodeKeys = workFiles.map { it.episodeKey() }.distinct(),
             )
@@ -146,7 +153,24 @@ fun TelegramChannelIndex.toSummary(): TelegramChannelSummary {
     )
 }
 
-private const val SUMMARY_VERSION = 5
+private const val SUMMARY_VERSION = 6
+
+/** Texte court expliquant pourquoi une œuvre n'a pas de fiche, null si elle est reconnue. */
+fun TelegramWorkEntry.unresolvedReason(): String? {
+    if (!isUnresolved) return null
+    if (matchScore < 0.0) return "Recherche impossible (réseau ou service indisponible), nouvel essai automatique"
+    if (title == UNSORTED_TITLE) return "Noms de fichiers inexploitables, regroupés ici"
+    val best = candidates.firstOrNull()
+    return if (best == null) {
+        "Aucune fiche trouvée pour « $baseTitle »"
+    } else {
+        "Aucune fiche assez proche de « $baseTitle » (meilleur essai : ${best.title}, " +
+            "${(best.score * 100).toInt()} %)"
+    }
+}
+
+/** Titre de l'entrée qui regroupe les fichiers dont le nom est inexploitable. */
+const val UNSORTED_TITLE = "À trier"
 
 /**
  * Compteurs d'un canal corrigés par les corrections manuelles.
@@ -264,6 +288,9 @@ data class TelegramWorkEntry(
     val baseTitle: String,
     val season: Int? = null,
     val anilistId: Int? = null,
+    /** Fournisseur quand la fiche ne vient pas d'AniList (KITSU, TVMAZE, WIKIPEDIA). */
+    val provider: String? = null,
+    val providerId: String? = null,
     val coverUrl: String? = null,
     val description: String? = null,
     val genres: List<String> = emptyList(),
@@ -287,7 +314,7 @@ data class TelegramWorkEntry(
 
 @Serializable
 data class TelegramWorkCandidate(
-    val anilistId: Int,
+    val anilistId: Int = 0,
     val title: String,
     val score: Double,
     val year: Int? = null,
@@ -316,4 +343,6 @@ data class TelegramResolvedWork(
     val candidates: List<TelegramWorkCandidate> = emptyList(),
     val failed: Boolean = false,
     val resolvedAt: Long = 0L,
+    /** Version de la chaîne de fournisseurs qui a produit ce résultat (0 = AniList seul). */
+    val chain: Int = 0,
 )

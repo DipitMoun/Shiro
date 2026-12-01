@@ -32,7 +32,6 @@ class TelegramSavedWorkManager(
     private val indexManager: TelegramIndexManager,
     private val importer: TelegramLibraryImporter,
     private val resolver: TelegramWorkResolver,
-    private val externalResolver: TelegramExternalMetadataResolver,
 ) {
     private val mutex = Mutex()
 
@@ -85,14 +84,12 @@ class TelegramSavedWorkManager(
     }
 
     /**
-     * Résout (ou corrige) les métadonnées. Retourne `null` si aucun résultat
-     * fiable n'a été trouvé. AniList reste le fournisseur par défaut ; MAL
-     * (Jikan), Kitsu et Shikimori sont disponibles en secours.
+     * Résout les métadonnées par la chaîne automatique (AniList, puis Kitsu,
+     * TVmaze, Wikipédia). Retourne `null` si aucun résultat fiable n'a été trouvé.
      */
     suspend fun resolve(
         work: TelegramSavedWork,
         forcedTitle: String? = null,
-        provider: TelegramMetadataProvider = TelegramMetadataProvider.ANILIST,
     ): TelegramResolvedWork? {
         val kind = if (work.kind == TelegramSavedKind.VIDEO) {
             TelegramMediaKind.VIDEO
@@ -108,20 +105,12 @@ class TelegramSavedWorkManager(
             null
         }
 
-        val resolved = if (provider == TelegramMetadataProvider.ANILIST) {
-            resolver.resolve(
-                title = work.sourceTitle ?: work.title,
-                season = season,
-                kind = kind,
-                forcedTitle = forcedTitle,
-            )?.copy(provider = TelegramMetadataProvider.ANILIST.name)
-        } else {
-            externalResolver.search(
-                provider = provider,
-                title = forcedTitle?.takeIf { it.isNotBlank() } ?: work.sourceTitle ?: work.title,
-                kind = kind,
-            )
-        } ?: return null
+        val resolved = resolver.resolve(
+            title = work.sourceTitle ?: work.title,
+            season = season,
+            kind = kind,
+            forcedTitle = forcedTitle,
+        )
 
         if (resolved.anilistId == null && resolved.providerId == null) return null
 

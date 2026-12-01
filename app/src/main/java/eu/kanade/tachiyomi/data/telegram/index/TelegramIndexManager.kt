@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.data.telegram.index
 
 import eu.kanade.tachiyomi.data.media.EpisodeMediaValidator
 import eu.kanade.tachiyomi.data.telegram.TelegramFileHeuristics
+import eu.kanade.tachiyomi.data.telegram.TelegramLog
 import eu.kanade.tachiyomi.data.telegram.TelegramPreferences
 import eu.kanade.tachiyomi.data.telegram.parse.TelegramTitleParser
 import eu.kanade.tachiyomi.data.telegram.tdlib.TelegramChannelScraper
@@ -69,25 +70,61 @@ class TelegramIndexManager(
         // Un index produit par un ancien parseur est d'abord ré-analysé localement.
         // On note la version AVANT la ré-analyse : un changement de classement
         // (ex. vidéos envoyées en document) impose un nouveau scan complet.
+        val syncStart = System.nanoTime()
         val beforeRebuild = store.channel(chatId)
         val needsFullRescan = beforeRebuild?.needsRescan == true
-        rebuildLocked(chatId)
+        TelegramLog.i(
+            "sync",
+            "DÉBUT chatId=$chatId full=$full allowBackfill=$allowBackfill " +
+                "index_existant=${beforeRebuild != null} indexVersion=${beforeRebuild?.indexVersion} " +
+                "(courante=$INDEX_VERSION) needsRescan=$needsFullRescan " +
+                "fichiers=${beforeRebuild?.files?.size ?: 0} oeuvres=${beforeRebuild?.works?.size ?: 0} " +
+                "historyComplete=${beforeRebuild?.historyComplete}",
+        )
+        TelegramLog.timed("sync", "chatId=$chatId réparation locale de l'index") { rebuildLocked(chatId) }
 
         val existing = store.channel(chatId)
         val effectiveFull = full || needsFullRescan
         val title = existing?.title
             ?: preferences.channelTitle(chatId)
             ?: "Canal Telegram"
-
-        _syncState.value = TelegramSyncState.Syncing(
-            chatId = chatId,
-            title = title,
-            current = 0,
-            total = preferences.allChatIds.size,
+        TelegramLog.i(
+            "sync",
+            "chatId=$chatId titre=${TelegramLog.clip(title)} effectiveFull=$effectiveFull " +
+                "modes: video=${chatId in preferences.videoChats} doc=${chatId in preferences.docChats} " +
+                "desactive_video=${chatId in preferences.disabledVideoChats} " +
+                "desactive_doc=${chatId in preferences.disabledDocChats} " +
+                "titre_force=${TelegramLog.clip(preferences.forcedWork(chatId))}",
         )
 
+        val queuePosition = (_syncState.value as? TelegramSyncState.Syncing)
+        val position = queuePosition?.current ?: 0
+        val queueSize = queuePosition?.total ?: preferences.allChatIds.size
+        fun report(phase: String, messages: Int = 0) {
+            _syncState.value = TelegramSyncState.Syncing(
+                chatId = chatId,
+                title = title,
+                current = position,
+                total = queueSize.coerceAtLeast(1),
+                phase = phase,
+                messages = messages,
+            )
+        }
+        report("Connexion au canal")
+
         return try {
-            val info = scraper.getChannelInfo(chatId)
+            val info = TelegramLog.timed("sync", "chatId=$chatId getChannelInfo") {
+                scraper.getChannelInfo(chatId)
+            }
+            TelegramLog.i(
+                "sync",
+                "chatId=$chatId infos: titre=${TelegramLog.clip(info.title)} username=${info.username} " +
+                    "isChannel=${info.isChannel} isMember=${info.isMember} isForum=${info.isForum} " +
+                    "photo=${info.photoPath ?: "AUCUNE"}",
+            )
+            if (info.photoPath == null) {
+                TelegramLog.w("sync", "chatId=$chatId pas de photo de canal (téléchargement échoué, expiré ou canal sans photo)")
+            }
 
             // Passe 1 : messages récents, au-dessus du dernier message examiné.
             val since = if (effectiveFull) {
@@ -95,10 +132,23 @@ class TelegramIndexManager(
             } else {
                 maxOf(existing?.lastMessageId ?: 0L, existing?.newestScannedMessageId ?: 0L)
             }
-            val top = scraper.scan(
-                channelId = chatId,
-                messageLimit = if (effectiveFull) BACKFILL_MESSAGE_LIMIT else INCREMENTAL_MESSAGE_LIMIT,
-                sinceMessageId = since,
+            report("Lecture des messages")
+            TelegramLog.i(
+                "sync",
+                "chatId=$chatId passe 1 (récents): since=$since limite=${if (effectiveFull) BACKFILL_MESSAGE_LIMIT else INCREMENTAL_MESSAGE_LIMIT}",
+            )
+            val top = TelegramLog.timed("sync", "chatId=$chatId scan récents") {
+                scraper.scan(
+                    channelId = chatId,
+                    messageLimit = if (effectiveFull) BACKFILL_MESSAGE_LIMIT else INCREMENTAL_MESSAGE_LIMIT,
+                    sinceMessageId = since,
+                    onProgress = { report("Lecture des messages", it) },
+                )
+            }
+            TelegramLog.i(
+                "sync",
+                "chatId=$chatId passe 1 résultat: messages=${top.messagesScanned} fichiers=${top.files.size} " +
+                    "plusAncien=${top.oldestMessageId} plusRécent=${top.newestMessageId} débutAtteint=${top.reachedStart}",
             )
 
             // Passe 2 : rétro-remplissage reprenant au curseur précédent. Sans
@@ -110,18 +160,52 @@ class TelegramIndexManager(
                 val from = existing?.oldestScannedMessageId
                     ?.takeIf { it > 0L }
                     ?: top.oldestMessageId
-                scraper.scan(
-                    channelId = chatId,
-                    messageLimit = BACKFILL_MESSAGE_LIMIT,
-                    fromMessageId = from,
+                report("Lecture de l'historique", top.messagesScanned)
+                TelegramLog.i("sync", "chatId=$chatId passe 2 (historique): from=$from limite=$BACKFILL_MESSAGE_LIMIT")
+                TelegramLog.timed("sync", "chatId=$chatId scan historique") {
+                    scraper.scan(
+                        channelId = chatId,
+                        messageLimit = BACKFILL_MESSAGE_LIMIT,
+                        fromMessageId = from,
+                        onProgress = { report("Lecture de l'historique", top.messagesScanned + it) },
+                    )
+                }.also {
+                    TelegramLog.i(
+                        "sync",
+                        "chatId=$chatId passe 2 résultat: messages=${it.messagesScanned} fichiers=${it.files.size} " +
+                            "plusAncien=${it.oldestMessageId} débutAtteint=${it.reachedStart}",
+                    )
+                }
+            }
+            if (backfill == null) {
+                TelegramLog.i(
+                    "sync",
+                    "chatId=$chatId passe 2 ignorée (allowBackfill=$allowBackfill effectiveFull=$effectiveFull " +
+                        "historyComplete=${existing?.historyComplete})",
                 )
             }
 
             val metadata = top.files + backfill?.files.orEmpty()
+            report("Analyse des fichiers", top.messagesScanned + (backfill?.messagesScanned ?: 0))
 
             val kindHint = kindHint(chatId)
             val parsed = metadata
                 .mapNotNull { toIndexedFile(it, kindHint, info.username) }
+            TelegramLog.i(
+                "sync",
+                "chatId=$chatId analyse: fichiers_bruts=${metadata.size} retenus_après_parseur=${parsed.size} " +
+                    "rejetés=${metadata.size - parsed.size} kindHint=$kindHint " +
+                    "vidéos=${parsed.count { it.mediaKind == TelegramMediaKind.VIDEO }} " +
+                    "documents=${parsed.count { it.mediaKind == TelegramMediaKind.DOCUMENT }}",
+            )
+            parsed.take(8).forEach {
+                TelegramLog.d(
+                    "sync",
+                    "chatId=$chatId échantillon: nom=${TelegramLog.clip(it.fileName)} légende=${TelegramLog.clip(it.caption)} " +
+                        "→ titre=${TelegramLog.clip(it.title)} S=${it.season} E=${it.episode} ch=${it.chapterStart} " +
+                        "type=${it.mediaKind}",
+                )
+            }
 
             // On conserve toujours les fichiers déjà indexés : une passe ne
             // couvre qu'une tranche d'historique et ne doit rien effacer.
@@ -140,12 +224,16 @@ class TelegramIndexManager(
             }
 
             val previousWorks = existing?.works.orEmpty().associateBy { it.id }
-            val (works, indexedFiles) = buildIndex(
-                chatId = chatId,
-                channelTitle = info.title,
-                files = retained,
-                previousWorks = previousWorks,
-            )
+            report("Regroupement des œuvres", metadata.size)
+            val (works, indexedFiles) = TelegramLog.timed("sync", "chatId=$chatId buildIndex") {
+                buildIndex(
+                    chatId = chatId,
+                    channelTitle = info.title,
+                    files = retained,
+                    previousWorks = previousWorks,
+                )
+            }
+            logWorks("sync", chatId, works)
 
             val lastMessageId = maxOf(
                 existing?.lastMessageId ?: 0L,
@@ -191,11 +279,12 @@ class TelegramIndexManager(
                 isMember = info.isMember,
                 isForum = info.isForum,
                 needsRescan = false,
+                photoPath = info.photoPath ?: existing?.photoPath,
                 files = indexedFiles.sortedByDescending { it.date },
                 works = works.sortedBy { it.title.lowercase() },
             )
 
-            store.writeChannel(index)
+            TelegramLog.timed("sync", "chatId=$chatId écriture de l'index") { store.writeChannel(index) }
             preferences.rememberChannel(chatId, info.title)
 
             val previousKeys = existing?.files.orEmpty()
@@ -206,6 +295,12 @@ class TelegramIndexManager(
             }
 
             _syncState.value = TelegramSyncState.Idle
+            TelegramLog.i(
+                "sync",
+                "FIN chatId=$chatId en ${(System.nanoTime() - syncStart) / 1_000_000} ms: " +
+                    "nouveaux_fichiers=${newFiles.size} fichiers_total=${indexedFiles.size} oeuvres=${works.size} " +
+                    "messagesCumulés=$messagesScanned historyComplete=$historyComplete",
+            )
 
             TelegramSyncSummary(
                 channel = index,
@@ -217,7 +312,7 @@ class TelegramIndexManager(
                 historyComplete = historyComplete,
             )
         } catch (t: Throwable) {
-            logcat(LogPriority.ERROR, t) { "Synchronisation Telegram échouée pour $chatId" }
+            TelegramLog.e("sync", "ÉCHEC chatId=$chatId après ${(System.nanoTime() - syncStart) / 1_000_000} ms: ${t::class.java.simpleName}: ${t.message}", t)
             _syncState.value = TelegramSyncState.Error(t.message ?: "Synchronisation échouée")
             throw t
         }
@@ -250,6 +345,14 @@ class TelegramIndexManager(
     suspend fun syncAll(full: Boolean = false): List<TelegramSyncSummary> {
         val ids = preferences.allChatIds
         val results = mutableListOf<TelegramSyncSummary>()
+        val allStart = System.nanoTime()
+        TelegramLog.i(
+            "syncAll",
+            "DÉBUT full=$full canaux_actifs=${ids.size} ids=$ids " +
+                "video=${preferences.enabledChatsFor(TelegramMediaKind.VIDEO)} " +
+                "doc=${preferences.enabledChatsFor(TelegramMediaKind.DOCUMENT)} " +
+                "désactivés_video=${preferences.disabledVideoChats} désactivés_doc=${preferences.disabledDocChats}",
+        )
 
         ids.forEachIndexed { index, chatId ->
             val title = preferences.channelTitle(chatId) ?: "Canal Telegram"
@@ -258,6 +361,7 @@ class TelegramIndexManager(
                 title = title,
                 current = index,
                 total = ids.size,
+                phase = "En attente",
             )
             runCatching {
                 withTimeoutOrNull(SYNC_TIMEOUT_MS) {
@@ -268,15 +372,51 @@ class TelegramIndexManager(
                     if (summary != null) {
                         results += summary
                     } else {
-                        logcat(LogPriority.WARN) { "Synchro Telegram expirée pour $chatId" }
+                        TelegramLog.w("syncAll", "chatId=$chatId EXPIRÉ après ${SYNC_TIMEOUT_MS} ms (canal ignoré, index non mis à jour)")
                     }
                 }
-                .onFailure { logcat(LogPriority.WARN, it) { "Canal $chatId ignoré" } }
+                .onFailure { TelegramLog.w("syncAll", "chatId=$chatId ignoré: ${it::class.java.simpleName}: ${it.message}", it) }
         }
 
         preferences.lastGlobalSync = System.currentTimeMillis()
         _syncState.value = TelegramSyncState.Idle
+        TelegramLog.i(
+            "syncAll",
+            "FIN en ${(System.nanoTime() - allStart) / 1_000_000} ms: réussis=${results.size}/${ids.size} " +
+                "nouveaux_fichiers=${results.sumOf { it.newFiles }}",
+        )
         return results
+    }
+
+    private val recognizeMutex = Mutex()
+
+    /**
+     * Reconnaît les œuvres encore inconnues de tous les canaux actifs. Lente à
+     * cause des limites des services (AniList ~90 requêtes/min), donc lancée
+     * après la synchro et jamais en même temps qu'une autre passe.
+     */
+    suspend fun recognizeAll(): Int {
+        if (!recognizeMutex.tryLock()) {
+            TelegramLog.i("recognize", "déjà en cours, appel ignoré")
+            return 0
+        }
+        val start = System.nanoTime()
+        TelegramLog.i("recognize", "DÉBUT tous canaux actifs=${preferences.allChatIds}")
+        return try {
+            var total = 0
+            preferences.allChatIds.forEach { chatId ->
+                total += runCatching { recognizePending(chatId) }
+                    .onFailure { TelegramLog.w("recognize", "chatId=$chatId impossible: ${it::class.java.simpleName}: ${it.message}", it) }
+                    .getOrDefault(0)
+            }
+            TelegramLog.i("recognize", "FIN en ${(System.nanoTime() - start) / 1_000_000} ms: reconnues=$total")
+            total
+        } finally {
+            recognizeMutex.unlock()
+            if (_syncState.value is TelegramSyncState.Syncing) {
+                _syncState.value = TelegramSyncState.Idle
+            }
+        }
     }
 
     fun removeChannel(chatId: Long) {
@@ -378,8 +518,6 @@ class TelegramIndexManager(
                 channelTitle = channel.title,
                 files = files,
                 previousWorks = channel.works.associateBy { it.id },
-                // Réparation locale : jamais d'appel AniList en masse.
-                resolveRemote = false,
             )
 
             store.writeChannel(
@@ -532,6 +670,28 @@ class TelegramIndexManager(
      * « Black Clover » + épisode 84. Sans ce rattrapage, l'épisode devient une
      * œuvre non reconnue séparée et manque dans l'œuvre principale.
      */
+    /**
+     * « Confidence Queen - 01 » avec l'épisode 1 déjà lu : le « - 01 » n'a rien à
+     * faire dans le titre, sinon chaque épisode devient une œuvre. Le suffixe
+     * n'est retiré que s'il est séparé par un tiret ou deux-points ET égal au
+     * numéro détecté, pour ne pas toucher « Mob Psycho 100 ».
+     */
+    private fun stripEpisodeSuffix(file: TelegramIndexedFile): TelegramIndexedFile {
+        val number = file.episode ?: file.chapterStart ?: return file
+        val match = episodeSuffix.find(file.title) ?: return file
+        if (match.groupValues[2].toIntOrNull() != number) return file
+        val base = match.groupValues[1].trim().trimEnd('-', '–', ':', '|', '.').trim()
+        if (base.length < 2) return file
+        TelegramLog.d(
+            "sync",
+            "suffixe d'épisode retiré: ${TelegramLog.clip(file.title)} → ${TelegramLog.clip(base)} " +
+                "(nom=${TelegramLog.clip(file.fileName, 50)} légende=${TelegramLog.clip(file.caption, 50)})",
+        )
+        return file.copy(title = base)
+    }
+
+    private val episodeSuffix = Regex("""^(.+?)\s*[-–:|]\s*0*(\d{1,4})\s*$""")
+
     private fun recoverTrailingEpisode(file: TelegramIndexedFile): TelegramIndexedFile {
         if (file.mediaKind != TelegramMediaKind.VIDEO || file.episode != null) return file
 
@@ -551,7 +711,6 @@ class TelegramIndexManager(
         channelTitle: String,
         files: List<TelegramIndexedFile>,
         previousWorks: Map<String, TelegramWorkEntry>,
-        resolveRemote: Boolean = true,
     ): Pair<List<TelegramWorkEntry>, List<TelegramIndexedFile>> {
         val forced = preferences.forcedWork(chatId)
         val cleanedChannel = TelegramTitleParser.cleanChannelName(channelTitle)
@@ -560,10 +719,13 @@ class TelegramIndexManager(
         val uniqueFiles = files
             .groupBy { if (it.messageId > 0L) it.messageId else -it.fileId.toLong() }
             .values
-            .map { entries -> recoverTrailingEpisode(entries.first()) }
+            .map { entries -> recoverTrailingEpisode(stripEpisodeSuffix(entries.first())) }
 
         val titles = uniqueFiles.associate { file ->
-            file.fileId to (forced ?: file.title.ifBlank { cleanedChannel })
+            // Un identifiant aléatoire ne devient jamais une œuvre : ces fichiers
+            // sont regroupés dans une seule entrée « À trier ».
+            val base = file.title.ifBlank { cleanedChannel }
+            file.fileId to (forced ?: if (TelegramFileHeuristics.isGibberish(base)) UNSORTED_TITLE else base)
         }
 
         val grouping = TelegramWorkGrouper.group(
@@ -585,46 +747,15 @@ class TelegramIndexManager(
             val mediaKind = byFile.getValue(members.first().fileId).mediaKind
             val previous = previousWorks[workId(chatId, baseTitle, season)]
 
+            // La synchronisation ne fait jamais d'appel réseau : on réutilise
+            // l'index précédent ou le cache du résolveur. Ce qui reste inconnu
+            // est traité ensuite par recognizePending().
             val metadata = when {
-                previous != null && previous.anilistId != null -> {
-                    TelegramResolvedWork(
-                        query = previous.baseTitle,
-                        anilistId = previous.anilistId,
-                        title = previous.title,
-                        coverUrl = previous.coverUrl,
-                        description = previous.description,
-                        genres = previous.genres,
-                        year = previous.year,
-                        totalEpisodes = previous.totalEpisodes,
-                        status = previous.status,
-                        score = previous.matchScore,
-                        candidates = previous.candidates,
-                        resolvedAt = 1L,
-                    )
-                }
-                !resolveRemote && previous != null -> {
-                    TelegramResolvedWork(
-                        query = previous.baseTitle,
-                        anilistId = previous.anilistId,
-                        title = previous.title,
-                        coverUrl = previous.coverUrl,
-                        description = previous.description,
-                        genres = previous.genres,
-                        year = previous.year,
-                        totalEpisodes = previous.totalEpisodes,
-                        status = previous.status,
-                        score = previous.matchScore,
-                        candidates = previous.candidates,
-                        resolvedAt = 1L,
-                    )
-                }
-                resolveRemote -> resolver.resolve(
-                    title = baseTitle,
-                    season = season,
-                    kind = mediaKind,
-                    forcedTitle = forced,
-                )
-                else -> TelegramResolvedWork(query = baseTitle, title = baseTitle)
+                previous != null && (previous.anilistId != null || previous.providerId != null) ->
+                    previous.toResolved()
+                else -> resolver.peek(baseTitle, season, mediaKind, forced)
+                    ?: previous?.toResolved()
+                    ?: TelegramResolvedWork(query = baseTitle, title = baseTitle)
             }
 
             GroupedWork(
@@ -639,10 +770,19 @@ class TelegramIndexManager(
         // Deux groupes qui pointent vers la même entrée AniList sont la même
         // œuvre : Black Clover S2 et les épisodes 166-170, par exemple.
         val merged = groups
-            .groupBy { group -> group.metadata.anilistId?.let { group.mediaKind to it } }
+            .groupBy { group ->
+                val meta = group.metadata
+                when {
+                    meta.anilistId != null -> Triple(group.mediaKind, "anilist", meta.anilistId.toString())
+                    meta.providerId != null -> Triple(group.mediaKind, meta.provider.orEmpty(), meta.providerId)
+                    else -> null
+                }
+            }
             .values
             .flatMap { sameWork ->
-                if (sameWork.size == 1 || sameWork.first().metadata.anilistId == null) {
+                if (sameWork.size == 1 ||
+                    (sameWork.first().metadata.anilistId == null && sameWork.first().metadata.providerId == null)
+                ) {
                     sameWork
                 } else {
                     val dominant = sameWork.maxBy { it.fileIds.size }
@@ -670,6 +810,8 @@ class TelegramIndexManager(
                 baseTitle = group.title,
                 season = group.season,
                 anilistId = group.metadata.anilistId,
+                provider = group.metadata.provider,
+                providerId = group.metadata.providerId,
                 coverUrl = group.metadata.coverUrl,
                 description = group.metadata.description,
                 genres = group.metadata.genres,
@@ -694,6 +836,117 @@ class TelegramIndexManager(
         return works to indexed
     }
 
+    /** Résumé d'un regroupement : compteurs, œuvres non reconnues et plus gros regroupements. */
+    private fun logWorks(area: String, chatId: Long, works: List<TelegramWorkEntry>) {
+        val recognized = works.count { it.anilistId != null || it.providerId != null }
+        val byProvider = works.groupBy { it.provider ?: if (it.anilistId != null) "ANILIST" else "aucun" }
+            .mapValues { it.value.size }
+        TelegramLog.i(
+            area,
+            "chatId=$chatId œuvres=${works.size} reconnues=$recognized par_fournisseur=$byProvider " +
+                "à_trier=${works.count { it.title == UNSORTED_TITLE }} " +
+                "vidéo=${works.count { it.mediaKind == TelegramMediaKind.VIDEO }} " +
+                "document=${works.count { it.mediaKind == TelegramMediaKind.DOCUMENT }}",
+        )
+        works.filter { it.anilistId == null && it.providerId == null }.take(25).forEach {
+            TelegramLog.d(
+                area,
+                "chatId=$chatId non_reconnue: titre=${TelegramLog.clip(it.baseTitle)} S=${it.season} " +
+                    "fichiers=${it.fileCount} épisodes=${it.episodeCount} type=${it.mediaKind}",
+            )
+        }
+        works.sortedByDescending { it.fileCount }.take(5).forEach {
+            TelegramLog.d(
+                area,
+                "chatId=$chatId gros_regroupement: titre=${TelegramLog.clip(it.title)} S=${it.season} " +
+                    "fichiers=${it.fileCount} épisodes=${it.episodeCount}",
+            )
+        }
+    }
+
+    private fun TelegramWorkEntry.toResolved() = TelegramResolvedWork(
+        query = baseTitle,
+        anilistId = anilistId,
+        providerId = providerId,
+        provider = provider,
+        title = title,
+        coverUrl = coverUrl,
+        description = description,
+        genres = genres,
+        year = year,
+        totalEpisodes = totalEpisodes,
+        status = status,
+        score = matchScore,
+        candidates = candidates,
+        resolvedAt = 1L,
+    )
+
+    /**
+     * Reconnaissance en arrière-plan : cherche AniList puis les fournisseurs de
+     * secours pour les œuvres encore inconnues, puis regroupe le canal.
+     * Retourne le nombre d'œuvres nouvellement reconnues.
+     */
+    suspend fun recognizePending(chatId: Long): Int = withContext(Dispatchers.IO) {
+        val index = channel(chatId) ?: run {
+            TelegramLog.w("recognize", "chatId=$chatId aucun index, rien à reconnaître")
+            return@withContext 0
+        }
+        val pending = index.works.filter {
+            it.anilistId == null && it.providerId == null && it.title != UNSORTED_TITLE
+        }
+        TelegramLog.i(
+            "recognize",
+            "chatId=$chatId ${TelegramLog.clip(index.title)}: œuvres=${index.works.size} " +
+                "à_reconnaître=${pending.size} déjà_reconnues=${index.works.count { it.anilistId != null || it.providerId != null }} " +
+                "à_trier=${index.works.count { it.title == UNSORTED_TITLE }}",
+        )
+        if (pending.isEmpty()) return@withContext 0
+
+        val forced = preferences.forcedWork(chatId)
+        var recognized = 0
+        pending.forEachIndexed { i, work ->
+            _syncState.value = TelegramSyncState.Syncing(
+                chatId = chatId,
+                title = index.title,
+                current = i,
+                total = pending.size,
+                phase = "Reconnaissance des œuvres",
+            )
+            val workStart = System.nanoTime()
+            val outcome = runCatching {
+                resolver.resolve(
+                    title = work.baseTitle,
+                    season = work.season,
+                    kind = work.mediaKind,
+                    forcedTitle = forced,
+                    patient = true,
+                )
+            }
+            val result = outcome.getOrNull()
+            val ok = result != null && (result.anilistId != null || result.providerId != null)
+            if (ok) recognized++
+            TelegramLog.i(
+                "recognize",
+                "chatId=$chatId (${i + 1}/${pending.size}) titre=${TelegramLog.clip(work.baseTitle)} S=${work.season} " +
+                    "type=${work.mediaKind} fichiers=${work.fileCount} → " +
+                    when {
+                        outcome.isFailure -> "EXCEPTION ${outcome.exceptionOrNull()?.let { it::class.java.simpleName + ": " + it.message }}"
+                        result == null -> "null"
+                        ok -> "RECONNU via ${result.provider ?: "?"} id=${result.anilistId ?: result.providerId} " +
+                            "titre=${TelegramLog.clip(result.title)} score=${"%.2f".format(result.score)}"
+                        result.failed -> "ÉCHEC RÉSEAU (nouvelle tentative plus tard)"
+                        else -> "NON RECONNU meilleurs_candidats=${result.candidates.take(3).joinToString { c -> TelegramLog.clip(c.title, 40) + "@" + "%.2f".format(c.score) }}"
+                    } + " (${(System.nanoTime() - workStart) / 1_000_000} ms)",
+            )
+        }
+
+        if (recognized > 0) {
+            TelegramLog.timed("recognize", "chatId=$chatId reconstruction après reconnaissance") { rebuildChannel(chatId) }
+        }
+        TelegramLog.i("recognize", "chatId=$chatId terminé: reconnues=$recognized/${pending.size}")
+        recognized
+    }
+
     private data class GroupedWork(
         val title: String,
         val season: Int?,
@@ -712,7 +965,7 @@ class TelegramIndexManager(
         const val INCREMENTAL_MESSAGE_LIMIT = 2000
 
         /** À incrémenter dès que le parseur ou le regroupement change. */
-        const val INDEX_VERSION = 17
+        const val INDEX_VERSION = 19
 
         /** Dernière version nécessitant une reconstruction complète des fichiers. */
         const val LEGACY_REBUILD_VERSION = 17
@@ -749,6 +1002,10 @@ sealed interface TelegramSyncState {
         val title: String,
         val current: Int,
         val total: Int,
+        /** Étape en cours, affichée sous la barre de progression. */
+        val phase: String = "",
+        /** Messages lus pour le canal en cours. */
+        val messages: Int = 0,
     ) : TelegramSyncState {
         val progress: Float
             get() = if (total <= 0) 0f else (current.toFloat() / total).coerceIn(0f, 1f)

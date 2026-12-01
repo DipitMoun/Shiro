@@ -83,3 +83,28 @@ class AnimeThemesGraphQlTest {
         assertNull(theme.toDetails().stream)
     }
 }
+
+class AnimeThemesBundleTest {
+
+    @org.junit.jupiter.api.Test
+    fun `bundle carries the anime title, cover, types and the clip without credits`() {
+        val raw = """
+            {"data":{"findAnimeByExternalSite":[{
+              "title":{"romaji":"One Piece","english":"ONE PIECE"},
+              "images":{"nodes":[{"link":"https://x/large.jpg","facet":"LARGE_COVER"},{"link":"https://x/small.avif","facet":"SMALL_COVER"}]},
+              "animethemes":[{"id":950,"slug":"OP1","type":"OP","sequence":1,
+                "song":{"title":{"romaji":"We Are!","native":null},"performances":[{"artist":{"name":{"main":"Hiroshi Kitadani"}}}]},
+                "animethemeentries":[{"videos":{"nodes":[
+                  {"link":"https://v/OnePiece-OP1.webm","audio":{"link":"https://a/OnePiece-OP1.ogg"}},
+                  {"link":"https://v/OnePiece-OP1-NCDVD480.webm","audio":{"link":"https://a/OnePiece-OP1.ogg"}}]}}]}]
+            }]}}
+        """.trimIndent()
+        val bundle = AnimeThemesGraphQl.parseBundle(raw)!!
+        org.junit.jupiter.api.Assertions.assertEquals("ONE PIECE", bundle.title)
+        org.junit.jupiter.api.Assertions.assertEquals("https://x/large.jpg", bundle.coverUrl)
+        val theme = bundle.themes.single()
+        org.junit.jupiter.api.Assertions.assertEquals("OP", theme.type)
+        org.junit.jupiter.api.Assertions.assertEquals("We Are!", theme.songTitle)
+        org.junit.jupiter.api.Assertions.assertEquals("https://v/OnePiece-OP1-NCDVD480.webm", theme.videoLink)
+    }
+}

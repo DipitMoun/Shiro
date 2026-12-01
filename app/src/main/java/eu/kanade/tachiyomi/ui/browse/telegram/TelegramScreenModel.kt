@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.browse.telegram
 
+import eu.kanade.tachiyomi.data.telegram.TelegramLog
 import android.app.Application
 import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
@@ -23,8 +24,6 @@ import eu.kanade.tachiyomi.data.telegram.index.episodeKey
 import eu.kanade.tachiyomi.data.telegram.index.identityKey
 import eu.kanade.tachiyomi.data.telegram.index.isUnresolved
 import eu.kanade.tachiyomi.data.telegram.parse.TelegramTitleParser
-import eu.kanade.tachiyomi.data.telegram.saved.TelegramExternalMetadataResolver
-import eu.kanade.tachiyomi.data.telegram.saved.TelegramMetadataProvider
 import eu.kanade.tachiyomi.data.telegram.saved.TelegramSavedFile
 import eu.kanade.tachiyomi.data.telegram.saved.TelegramSavedKind
 import eu.kanade.tachiyomi.data.telegram.saved.TelegramSavedWork
@@ -63,7 +62,6 @@ data class TelegramUiState(
     val enabledChatIds: Set<Long> = emptySet(),
     val works: List<TelegramWorkUi> = emptyList(),
     val unresolvedWorks: List<TelegramWorkUi> = emptyList(),
-    val omdbApiKey: String = "",
     val chats: List<TelegramChatItem> = emptyList(),
     val videoChats: Set<Long> = emptySet(),
     val docChats: Set<Long> = emptySet(),
@@ -232,7 +230,6 @@ class TelegramScreenModel(
     private val savedWorkManager: TelegramSavedWorkManager by injectLazy()
     private val workOverrides: TelegramWorkOverrideStore by injectLazy()
     private val workResolver: TelegramWorkResolver by injectLazy()
-    private val externalResolver: TelegramExternalMetadataResolver by injectLazy()
 
     private val _state = MutableStateFlow(TelegramUiState())
     val state: StateFlow<TelegramUiState> = _state.asStateFlow()
@@ -309,6 +306,9 @@ class TelegramScreenModel(
                     }
                     .onFailure { logcat(LogPriority.WARN, it) { "Réparation locale des index impossible" } }
             }
+
+            // Reconnaissance en arrière-plan des œuvres encore inconnues.
+            recognizeInBackground()
         }
 
         screenModelScope.launch {
@@ -393,7 +393,8 @@ class TelegramScreenModel(
         val previous = preferences.allChatIds
         preferences.videoChats = videoChats
         preferences.docChats = docChats
-        preferences.disabledChats = preferences.disabledChats - videoChats - docChats
+        preferences.disabledVideoChats = preferences.disabledVideoChats - videoChats
+        preferences.disabledDocChats = preferences.disabledDocChats - docChats
 
         videoChats.forEach { id -> rememberTitle(id) }
         docChats.forEach { id -> rememberTitle(id) }
@@ -427,19 +428,12 @@ class TelegramScreenModel(
         refresh()
     }
 
-    fun setOmdbApiKey(apiKey: String) {
-        preferences.omdbApiKey = apiKey
-        _state.update { it.copy(omdbApiKey = preferences.omdbApiKey) }
-    }
+    fun isChannelEnabled(chatId: Long): Boolean = chatId !in preferences.disabledFor(kind)
 
-    fun isChannelEnabled(chatId: Long): Boolean = chatId !in preferences.disabledChats
-
+    /** Active ou désactive le canal pour ce type uniquement (animés ou mangas). */
     fun setChannelEnabled(chatId: Long, enabled: Boolean) {
-        preferences.disabledChats = if (enabled) {
-            preferences.disabledChats - chatId
-        } else {
-            preferences.disabledChats + chatId
-        }
+        TelegramLog.i("ui", "canal chatId=$chatId ${if (enabled) "ACTIVÉ" else "DÉSACTIVÉ"} pour $kind")
+        preferences.setEnabled(kind, chatId, enabled)
         TelegramSyncJob.setupTask(appContext)
         refresh()
     }
@@ -540,11 +534,7 @@ class TelegramScreenModel(
         if (query.isEmpty() || _state.value.searchBusy) return
         // Jamais tout Telegram : uniquement les canaux explicitement suivis
         // (mode Vidéo ou Documents) et non désactivés par l'utilisateur.
-        val selectedChatIds = selectedTelegramChatIds(
-            videoChats = preferences.videoChats,
-            docChats = preferences.docChats,
-            disabledChats = preferences.disabledChats,
-        ).intersect(preferences.allChatIds)
+        val selectedChatIds = preferences.enabledChatsFor(kind)
         if (selectedChatIds.isEmpty()) {
             _state.update { it.copy(message = "Ajoutez d'abord un canal") }
             return
@@ -1045,26 +1035,22 @@ class TelegramScreenModel(
         }
     }
 
-    fun resolveWork(
-        workId: String,
-        query: String?,
-        provider: TelegramMetadataProvider = TelegramMetadataProvider.ANILIST,
-    ) {
+    fun resolveWork(workId: String, query: String?) {
         val work = savedStore.find(workId) ?: return
         screenModelScope.launch {
             _state.update { it.copy(busy = true) }
-            val result = runCatching { savedWorkManager.resolve(work, query, provider) }
+            val result = runCatching { savedWorkManager.resolve(work, query) }
                 .onFailure {
-                    logcat(LogPriority.WARN, it) { "Résolution ${provider.label} impossible" }
+                    logcat(LogPriority.WARN, it) { "Résolution impossible" }
                 }
             val resolved = result.getOrNull()
             _state.update {
                 it.copy(
                     busy = false,
                     message = when {
-                        resolved != null -> "${provider.label} : ${resolved.title}"
-                        result.isFailure -> "${provider.label} indisponible"
-                        else -> "${provider.label} : aucun résultat"
+                        resolved != null -> "Reconnu : ${resolved.title}"
+                        result.isFailure -> "Recherche indisponible"
+                        else -> "Aucune fiche assez proche trouvée"
                     },
                 )
             }
@@ -1309,8 +1295,9 @@ class TelegramScreenModel(
         if (_state.value.busy) return
         screenModelScope.launch {
             _state.update { it.copy(busy = true) }
+            TelegramLog.i("ui", "synchro demandée par l'utilisateur (écran $kind)")
             val result = runCatching { indexManager.syncAll() }
-                .onFailure { logcat(LogPriority.WARN, it) { "Synchronisation Telegram impossible" } }
+                .onFailure { TelegramLog.e("ui", "syncAll a échoué: ${it::class.java.simpleName}: ${it.message}", it) }
 
             refresh()
             _state.update {
@@ -1318,6 +1305,20 @@ class TelegramScreenModel(
                     busy = false,
                     message = result.exceptionOrNull()?.message ?: "Synchronisation terminée",
                 )
+            }
+            recognizeInBackground()
+        }
+    }
+
+    /** Passe de reconnaissance sans bloquer l'écran ; les résultats arrivent au fil de l'eau. */
+    private fun recognizeInBackground() {
+        screenModelScope.launch {
+            val recognized = runCatching { indexManager.recognizeAll() }
+                .onFailure { TelegramLog.e("ui", "reconnaissance en arrière-plan impossible: ${it::class.java.simpleName}: ${it.message}", it) }
+                .getOrDefault(0)
+            if (recognized > 0) {
+                refresh()
+                _state.update { it.copy(message = "$recognized œuvres reconnues") }
             }
         }
     }
@@ -1357,8 +1358,48 @@ class TelegramScreenModel(
         }
     }
 
+    /**
+     * Ouvre la fiche d'une œuvre de l'onglet Telegram. L'identifiant stocké
+     * avec l'œuvre peut être périmé (restauration de sauvegarde, fiche
+     * supprimée) et désigner une autre entrée : la fiche est donc retrouvée
+     * par son URL et sa source, et recréée si elle n'existe plus.
+     */
+    fun openSavedWork(work: eu.kanade.tachiyomi.data.telegram.saved.TelegramSavedWork, onOpened: (Long) -> Unit) {
+        val isManga = work.kind != TelegramSavedKind.VIDEO
+        TelegramLog.i("open", "clic œuvre enregistrée titre=${TelegramLog.clip(work.title)} id=${work.id} genre=${work.kind} idStocké=${work.libraryId}")
+        screenModelScope.launch {
+            val resolved = runCatching {
+                importer.libraryIdOf(work) ?: importer.importSavedWork(work)
+            }.onFailure {
+                TelegramLog.e("open", "résolution de la fiche impossible: ${it::class.java.simpleName}: ${it.message}", it)
+            }.getOrNull()
+            if (resolved == null) {
+                TelegramLog.w("open", "aucune fiche pour ${TelegramLog.clip(work.title)} (id=${work.id})")
+                return@launch
+            }
+            if (resolved != work.libraryId) {
+                TelegramLog.w("open", "identifiant stocké périmé (${work.libraryId}) → corrigé en $resolved")
+                runCatching { savedStore.save(work.copy(libraryId = resolved)) }
+            }
+            TelegramLog.i(
+                "open",
+                "fiche id=$resolved → ${runCatching { importer.describeEntry(isManga, resolved) }.getOrElse { "relecture impossible: ${it.message}" }}",
+            )
+            onOpened(resolved)
+        }
+    }
+
+    /** Type de cet écran (animés ou mangas) : décide quelle fiche ouvrir. */
+    val entryKind: TelegramMediaKind
+        get() = kind
+
     fun openWork(work: TelegramWorkUi, onOpened: (Long) -> Unit) {
         if (_state.value.busy) return
+        TelegramLog.i(
+            "open",
+            "clic sur œuvre titre=${TelegramLog.clip(work.title)} id=${work.id} workKey=${work.workKey} " +
+                "chatId=${work.chatId} chatIds=${work.chatIds} écran=$kind reconnue=${work.resolved} fichiers=${work.files}",
+        )
         screenModelScope.launch {
             _state.update { it.copy(busy = true) }
             val libraryId = runCatching {
@@ -1378,17 +1419,27 @@ class TelegramScreenModel(
                     )
                 }
             }
-                .onFailure { logcat(LogPriority.WARN, it) { "Création de l'œuvre Telegram impossible" } }
+                .onFailure { TelegramLog.e("open", "création de la fiche impossible: ${it::class.java.simpleName}: ${it.message}", it) }
                 .getOrNull()
             _state.update { it.copy(busy = false) }
-            if (libraryId != null) onOpened(libraryId)
+            if (libraryId == null) {
+                TelegramLog.w("open", "aucune fiche créée ou retrouvée pour ${TelegramLog.clip(work.title)} (id=${work.id})")
+            } else {
+                // Relecture de la ligne désignée : doit être de la source Telegram et porter ce titre.
+                TelegramLog.i(
+                    "open",
+                    "fiche $kind id=$libraryId → ${runCatching { importer.describeEntry(kind == TelegramMediaKind.DOCUMENT, libraryId) }.getOrElse { "relecture impossible: ${it.message}" }}",
+                )
+                onOpened(libraryId)
+            }
         }
     }
 
+    /** Importe uniquement le type de cet écran : vidéos pour les animés, documents pour les mangas. */
     fun importChannel(
         chatId: Long,
         includeUnknown: Boolean = true,
-        includeDocuments: Boolean = true,
+        @Suppress("UNUSED_PARAMETER") includeDocuments: Boolean = kind == TelegramMediaKind.DOCUMENT,
     ) {
         if (_state.value.busy) return
         screenModelScope.launch {
@@ -1397,7 +1448,12 @@ class TelegramScreenModel(
                 if (indexManager.channel(chatId) == null) {
                     indexManager.syncChannel(chatId)
                 }
-                val result = importer.importChannel(chatId, includeUnknown, includeDocuments)
+                val result = importer.importChannel(
+                    chatId = chatId,
+                    includeUnknown = includeUnknown,
+                    includeVideo = kind == TelegramMediaKind.VIDEO,
+                    includeDocuments = kind == TelegramMediaKind.DOCUMENT,
+                )
                 "${result.categoryName} : ${result.imported} œuvres importées"
             }
                 .onFailure { logcat(LogPriority.WARN, it) { "Import Telegram impossible" } }
@@ -1415,12 +1471,16 @@ class TelegramScreenModel(
             var total = 0
             val errors = mutableListOf<String>()
 
-            preferences.allChatIds.forEach { chatId ->
+            preferences.enabledChatsFor(kind).forEach { chatId ->
                 runCatching {
                     if (indexManager.channel(chatId) == null) {
                         indexManager.syncChannel(chatId)
                     }
-                    total += importer.importChannel(chatId).imported
+                    total += importer.importChannel(
+                        chatId = chatId,
+                        includeVideo = kind == TelegramMediaKind.VIDEO,
+                        includeDocuments = kind == TelegramMediaKind.DOCUMENT,
+                    ).imported
                 }.onFailure {
                     logcat(LogPriority.WARN, it) { "Import du canal $chatId impossible" }
                     errors += (it.message ?: "Import impossible")
@@ -1567,34 +1627,22 @@ class TelegramScreenModel(
         }
     }
 
-    fun recognizeWork(work: TelegramWorkUi, provider: TelegramMetadataProvider) {
+    /** Relance la reconnaissance automatique (AniList, Kitsu, TVmaze, Wikipédia). */
+    fun recognizeWork(work: TelegramWorkUi) {
         if (_state.value.busy) return
         val key = work.workKey.ifBlank { TelegramTitleParser.signature(work.title) }
         if (key.isBlank()) return
 
         screenModelScope.launch {
-            _state.update {
-                it.copy(
-                    busy = true,
-                    message = "Recherche ${provider.name}…",
-                )
-            }
+            _state.update { it.copy(busy = true, message = "Recherche en cours…") }
             val resolved = withContext(Dispatchers.IO) {
                 runCatching {
-                    if (provider == TelegramMetadataProvider.ANILIST) {
-                        workResolver.resolve(
-                            title = work.title,
-                            season = null,
-                            kind = kind,
-                            acceptAny = true,
-                        )
-                    } else {
-                        externalResolver.search(
-                            provider = provider,
-                            title = work.title,
-                            kind = kind,
-                        )
-                    }
+                    workResolver.resolve(
+                        title = work.title,
+                        season = null,
+                        kind = kind,
+                        patient = true,
+                    )
                 }.getOrNull()
             }
 
@@ -1621,7 +1669,7 @@ class TelegramScreenModel(
                 _state.update {
                     it.copy(
                         busy = false,
-                        message = "Aucun résultat ${provider.name}",
+                        message = "Aucune fiche assez proche trouvée",
                     )
                 }
             }
@@ -1665,6 +1713,7 @@ class TelegramScreenModel(
     }
 
     fun refresh() {
+        val refreshStart = System.nanoTime()
         // On ne décode que les résumés : l'index complet (plusieurs dizaines de
         // Mo) n'est chargé qu'à l'ouverture d'un canal.
         val indexed = indexManager.channelSummaries().associateBy { it.chatId }
@@ -1672,11 +1721,19 @@ class TelegramScreenModel(
         // quitter « Non reconnus » jusque sur la carte du canal, pas seulement
         // dans le détail de la collection.
         val overrideSnapshot = workOverrides.snapshot()
-        val channels = preferences.knownChatIds
+        val disabledHere = preferences.disabledFor(kind)
+        // Cet écran ne montre que les canaux de son type (animés ou mangas). Un
+        // canal déjà synchronisé qui n'a aucun titre de ce type est masqué, sauf
+        // s'il est désactivé (il faut pouvoir le réactiver).
+        val channels = preferences.chatsFor(kind)
             .map { chatId -> buildChannel(chatId, indexed[chatId], overrideSnapshot) }
+            .filter { channel ->
+                val worksHere = if (kind == TelegramMediaKind.DOCUMENT) channel.docWorks else channel.videoWorks
+                channel.chatId in disabledHere || worksHere > 0 || channel.lastSyncAt == 0L
+            }
             .sortedBy { it.title.lowercase() }
 
-        val enabled = preferences.allChatIds
+        val enabled = preferences.enabledChatsFor(kind)
         val rawWorks = indexed.values
             .filter { it.chatId in enabled }
             .flatMap { it.works }
@@ -1727,6 +1784,21 @@ class TelegramScreenModel(
             }
             .sortedWith(compareByDescending<TelegramWorkUi> { it.lastFileDate })
 
+        TelegramLog.i(
+            "ui",
+            "refresh($kind) en ${(System.nanoTime() - refreshStart) / 1_000_000} ms: canaux_connus=${preferences.chatsFor(kind).size} " +
+                "affichés=${channels.size} actifs=${enabled.size} désactivés=${disabledHere.size} " +
+                "résumés_en_index=${indexed.size} œuvres_brutes=${rawWorks.size} œuvres_fusionnées=${indexedWorks.size} " +
+                "reconnues=${indexedWorks.count { it.resolved }} non_reconnues=${indexedWorks.count { !it.resolved }}",
+        )
+        channels.forEach { c ->
+            TelegramLog.d(
+                "ui",
+                "  canal chatId=${c.chatId} ${TelegramLog.clip(c.title, 40)}: œuvres_vidéo=${c.videoWorks} œuvres_doc=${c.docWorks} " +
+                    "non_reconnus_vidéo=${c.unknownVideo} non_reconnus_doc=${c.unknownDoc} fichiers=${c.fileCount} " +
+                    "actif=${c.chatId in enabled} bannière=${c.bannerUrl?.let { if (it.startsWith("file://")) "photo" else "couverture" } ?: "aucune"}",
+            )
+        }
         _state.update {
             it.copy(
                 channels = channels,
@@ -1743,7 +1815,6 @@ class TelegramScreenModel(
                 } else {
                     indexedWorks.filterNot { it.resolved }
                 },
-                omdbApiKey = preferences.omdbApiKey,
                 videoChats = preferences.videoChats,
                 docChats = preferences.docChats,
                 // Les résumés ne contiennent pas la liste détaillée : cette
@@ -1798,7 +1869,9 @@ class TelegramScreenModel(
             lastSyncAt = summary?.lastSyncAt ?: 0L,
             forcedWork = preferences.forcedWork(chatId),
             coverUrl = counts.works.firstOrNull { !it.coverUrl.isNullOrBlank() }?.coverUrl,
-            bannerUrl = counts.works.firstOrNull { !it.coverUrl.isNullOrBlank() }?.coverUrl,
+            // Photo du canal (récupérée via TDLib), sinon la première couverture.
+            bannerUrl = summary?.photoPath?.takeIf { it.isNotBlank() }?.let { "file://$it" }
+                ?: counts.works.firstOrNull { !it.coverUrl.isNullOrBlank() }?.coverUrl,
             previewCovers = counts.works
                 .mapNotNull { it.coverUrl?.takeIf(String::isNotBlank) }
                 .distinct()

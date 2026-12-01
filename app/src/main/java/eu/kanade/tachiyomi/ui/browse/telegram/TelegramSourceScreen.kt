@@ -58,6 +58,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import eu.kanade.tachiyomi.data.telegram.index.TelegramSyncState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -100,7 +101,6 @@ import eu.kanade.presentation.telegram.TelegramAuthContent
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.telegram.index.TelegramMediaKind
-import eu.kanade.tachiyomi.data.telegram.saved.TelegramMetadataProvider
 import eu.kanade.tachiyomi.data.telegram.saved.TelegramSavedKind
 import eu.kanade.tachiyomi.data.telegram.saved.TelegramSavedWork
 import eu.kanade.tachiyomi.data.telegram.saved.stableKey
@@ -133,7 +133,6 @@ class TelegramSourceScreen(
         var section by rememberSaveable { mutableIntStateOf(0) }
         var searchActive by rememberSaveable { mutableStateOf(false) }
         var showChannelSheet by rememberSaveable { mutableStateOf(false) }
-        var showOmdbKey by rememberSaveable { mutableStateOf(false) }
         var actionWork by remember { mutableStateOf<TelegramWorkUi?>(null) }
         var mergeSource by remember { mutableStateOf<TelegramWorkUi?>(null) }
         var mergeQuery by remember { mutableStateOf("") }
@@ -296,18 +295,6 @@ class TelegramSourceScreen(
                                         )
                                         add(
                                             AppBar.OverflowAction(
-                                                title = "Partager",
-                                                onClick = {},
-                                            ),
-                                        )
-                                        add(
-                                            AppBar.OverflowAction(
-                                                title = "Clé OMDb / IMDb",
-                                                onClick = { showOmdbKey = true },
-                                            ),
-                                        )
-                                        add(
-                                            AppBar.OverflowAction(
                                                 title = stringResource(MR.strings.telegram_logout),
                                                 onClick = model::logout,
                                             ),
@@ -366,6 +353,7 @@ class TelegramSourceScreen(
                         }
                     }
 
+                    SyncProgressBanner(state.syncState)
                     HorizontalDivider()
                 }
             },
@@ -559,45 +547,6 @@ class TelegramSourceScreen(
             }
         }
 
-        if (showOmdbKey) {
-            var apiKey by remember(state.omdbApiKey) { mutableStateOf(state.omdbApiKey) }
-            AlertDialog(
-                onDismissRequest = { showOmdbKey = false },
-                title = { Text("Clé OMDb / IMDb") },
-                text = {
-                    Column {
-                        Text(
-                            text = "Clé gratuite disponible sur omdbapi.com. " +
-                                "Utilisée uniquement pour les métadonnées IMDb.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        OutlinedTextField(
-                            value = apiKey,
-                            onValueChange = { apiKey = it },
-                            singleLine = true,
-                            label = { Text("API key") },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            model.setOmdbApiKey(apiKey)
-                            showOmdbKey = false
-                        },
-                    ) {
-                        Text("Enregistrer")
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showOmdbKey = false }) {
-                        Text("Annuler")
-                    }
-                },
-            )
-        }
 
         if (showChannelSheet) {
             ModalBottomSheet(
@@ -655,8 +604,8 @@ class TelegramSourceScreen(
                         model.hideWork(work)
                         actionWork = null
                     },
-                    onRecognize = { provider ->
-                        model.recognizeWork(work, provider)
+                    onRecognize = {
+                        model.recognizeWork(work)
                         actionWork = null
                     },
                 )
@@ -907,7 +856,6 @@ private data class SearchTargetRequest(
 private enum class WorkActionsPage {
     MAIN,
     ORGANISATION,
-    RECOGNITION,
 }
 
 @Composable
@@ -958,7 +906,7 @@ private fun WorkActionsSheet(
     onRename: () -> Unit,
     onReset: () -> Unit,
     onHide: () -> Unit,
-    onRecognize: (TelegramMetadataProvider) -> Unit,
+    onRecognize: () -> Unit,
 ) {
     var page by remember { mutableStateOf(WorkActionsPage.MAIN) }
     Column(
@@ -979,9 +927,9 @@ private fun WorkActionsSheet(
                 )
                 SheetActionRow(
                     icon = Icons.Outlined.Search,
-                    title = "Reconnaissance",
-                    subtitle = "AniList, OMDb, MAL, Kitsu, Shikimori",
-                    onClick = { page = WorkActionsPage.RECOGNITION },
+                    title = "Relancer la reconnaissance",
+                    subtitle = "AniList, Kitsu, TVmaze, Wikipédia",
+                    onClick = onRecognize,
                 )
                 Spacer(Modifier.height(4.dp))
                 TextButton(onClick = onClose, modifier = Modifier.align(Alignment.End)) {
@@ -1021,14 +969,6 @@ private fun WorkActionsSheet(
                 )
             }
 
-            WorkActionsPage.RECOGNITION -> {
-                WorkSheetPageHeader("Reconnaissance") { page = WorkActionsPage.MAIN }
-                RecognitionRow("AniList", "Métadonnées et couverture", TelegramMetadataProvider.ANILIST, onRecognize)
-                RecognitionRow("OMDb / IMDb", "Fiche IMDb", TelegramMetadataProvider.OMDB, onRecognize)
-                RecognitionRow("MyAnimeList", "MAL", TelegramMetadataProvider.MAL, onRecognize)
-                RecognitionRow("Kitsu", "Kitsu", TelegramMetadataProvider.KITSU, onRecognize)
-                RecognitionRow("Shikimori", "Shikimori", TelegramMetadataProvider.SHIKIMORI, onRecognize)
-            }
         }
     }
 }
@@ -1141,21 +1081,6 @@ private fun SheetActionRow(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-}
-
-@Composable
-private fun RecognitionRow(
-    title: String,
-    subtitle: String,
-    provider: TelegramMetadataProvider,
-    onRecognize: (TelegramMetadataProvider) -> Unit,
-) {
-    SheetActionRow(
-        icon = Icons.Outlined.Search,
-        title = title,
-        subtitle = subtitle,
-        onClick = { onRecognize(provider) },
-    )
 }
 
 @Composable
@@ -2050,4 +1975,47 @@ private fun toggleWorkSelection(
 ) {
     val key = work.selectionKey()
     onChanged(if (key in current) current - key else current + key)
+}
+
+/**
+ * Avancement de la synchronisation : canal en cours, étape, messages lus et
+ * position dans la file. Visible tant qu'une synchro ou une reconnaissance tourne.
+ */
+@Composable
+private fun SyncProgressBanner(sync: TelegramSyncState) {
+    if (sync !is TelegramSyncState.Syncing) return
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = sync.title,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = "${(sync.current + 1).coerceAtMost(sync.total)} / ${sync.total}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = buildString {
+                append(sync.phase.ifBlank { "Synchronisation" })
+                if (sync.messages > 0) append(" · ${sync.messages} messages")
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(6.dp))
+        LinearProgressIndicator(
+            progress = { sync.progress },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }

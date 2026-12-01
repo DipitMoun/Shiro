@@ -18,6 +18,7 @@ import com.arthenica.ffmpegkit.StatisticsCallback
 import com.hippo.unifile.UniFile
 import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.UnmeteredSource
+import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.HttpServer
 import eu.kanade.tachiyomi.animesource.model.Track
 import eu.kanade.tachiyomi.animesource.model.Video
@@ -29,6 +30,7 @@ import eu.kanade.tachiyomi.data.multisource.MultiSourceAnimeSource
 import eu.kanade.tachiyomi.data.multisource.MultiSourceDebugLog
 import eu.kanade.tachiyomi.network.NetworkHelper
 import okhttp3.Headers
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import eu.kanade.tachiyomi.data.multisource.MultiSourceDownloadChoiceStore
 import eu.kanade.tachiyomi.data.notification.NotificationHandler
 import eu.kanade.tachiyomi.data.telegram.TelegramUrls
@@ -37,6 +39,7 @@ import eu.kanade.tachiyomi.data.telegram.tdlib.TelegramDownloadState
 import eu.kanade.tachiyomi.data.telegram.tdlib.TelegramDownloader
 import eu.kanade.tachiyomi.data.torrent.service.TorrentServerService
 import eu.kanade.tachiyomi.ui.main.MainActivity
+import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
 import eu.kanade.tachiyomi.ui.player.loader.EpisodeLoader
 import eu.kanade.tachiyomi.ui.player.loader.HosterLoader
 import eu.kanade.tachiyomi.util.storage.DiskUtil
@@ -48,6 +51,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -381,6 +386,7 @@ class AnimeDownloader(
         val tmpDir = animeDir.createDirectory(episodeDirname + TMP_DIR_SUFFIX)!!
 
         try {
+            var candidates: VideoCandidates? = null
             if (download.video == null) {
                 // Pull video from network and add them to download object
                 val hosters = EpisodeLoader.getHosters(download.episode, download.anime, download.source)
@@ -401,17 +407,51 @@ class AnimeDownloader(
                     ?: HosterLoader.getBestVideo(download.source, hosters)
                     ?: throw Exception(context.stringResource(AYMR.strings.video_list_empty_error))
                 download.video = bestVideo
+                candidates = VideoCandidates(download.source, hosters)
             }
 
-            withIOContext {
-                getOrDownloadVideoFile(download, tmpDir)
-            }
-
-            if (!isDownloadSuccessful(download, tmpDir)) {
+            // A hoster that is stuck, too slow or rejected is left for the next one of the episode.
+            val triedUrls = mutableSetOf<String>()
+            val failedHosts = mutableSetOf<String>()
+            var failure: Throwable? = null
+            var succeeded = false
+            for (attempt in 1..MAX_HOSTER_ATTEMPTS) {
+                val video = download.video ?: break
+                triedUrls += video.videoUrl
+                val lastChance = attempt == MAX_HOSTER_ATTEMPTS
+                val watched = preferences.useExternalDownloader().get() == download.changeDownloader &&
+                    video.videoUrl.startsWith("http") &&
+                    !video.videoUrl.startsWith("http://localhost") &&
+                    !video.videoUrl.startsWith("http://127.0.0.1")
+                failure = withIOContext {
+                    downloadWithWatchdog(download, tmpDir, watched, allowSlowCut = candidates != null && !lastChance)
+                }
+                if (failure == null && isDownloadSuccessful(download, tmpDir)) {
+                    succeeded = true
+                    break
+                }
+                if (failure == null) {
+                    failure = Exception("Épisode rejeté : fichier inférieur à 50 Mo ou média non valide.")
+                }
                 tmpDir.listFiles()?.forEach { it.delete() }
+                MultiSourceDebugLog.log(
+                    "download",
+                    "hébergeur écarté (${failure.message}) ${download.anime.title} / ${download.episode.name} url=${video.videoUrl}",
+                )
+                hostOf(video.videoUrl)?.let { failedHosts += it }
+                val next = candidates?.next(failedHosts, triedUrls) ?: break
+                download.video = next
+                download.progress = 0
+                download.downloadedBytes = 0
+                download.totalBytes = 0
+            }
+
+            if (!succeeded) {
+                tmpDir.listFiles()?.forEach { it.delete() }
+                if (candidates != null) download.video = null // a retry looks the hosters up again
                 download.status = AnimeDownload.State.ERROR
                 notifier.onError(
-                    "Épisode rejeté : fichier inférieur à 50 Mo ou média non valide.",
+                    failure?.message ?: "Téléchargement impossible",
                     download.episode.name,
                     download.anime.title,
                     download.anime.id,
@@ -457,7 +497,7 @@ class AnimeDownloader(
     private suspend fun getOrDownloadVideoFile(
         download: AnimeDownload,
         tmpDir: UniFile,
-    ) {
+    ): Throwable? {
         val video = download.video!!
 
         video.status = Video.State.LOAD_VIDEO
@@ -531,12 +571,13 @@ class AnimeDownloader(
             video.status = Video.State.READY
             httpServer?.stop()
             progressJob?.cancel()
+            return null
         } catch (e: Exception) {
             httpServer?.stop()
             if (e is CancellationException) throw e
             video.status = Video.State.ERROR
-            notifier.onError(e.message, download.episode.name, download.anime.title, download.anime.id)
             progressJob?.cancel()
+            return e
         }
     }
 
@@ -652,6 +693,96 @@ class AnimeDownloader(
             throw e
         } finally {
             authManager.deleteFile(fileId)
+        }
+    }
+
+    /**
+     * Runs the download of the current video and watches it: no data for a while, or a speed too
+     * low to ever finish, ends the attempt with an error so the next hoster can be tried. Returns
+     * the failure, or null when the file was downloaded.
+     */
+    private suspend fun downloadWithWatchdog(
+        download: AnimeDownload,
+        tmpDir: UniFile,
+        watch: Boolean,
+        allowSlowCut: Boolean,
+    ): Throwable? = coroutineScope {
+        var verdict: String? = null
+        val work = async { getOrDownloadVideoFile(download, tmpDir) }
+        val guard = if (!watch) {
+            null
+        } else {
+            launch {
+                val startedAt = android.os.SystemClock.elapsedRealtime()
+                var lastSignal = -1L to -1
+                var lastChangeAt = startedAt
+                val samples = ArrayDeque<Pair<Long, Long>>()
+                while (isActive) {
+                    delay(WATCH_STEP_MS)
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    val bytes = download.downloadedBytes
+                    val signal = bytes to download.progress
+                    if (signal != lastSignal) {
+                        lastSignal = signal
+                        lastChangeAt = now
+                    }
+                    samples.addLast(now to bytes)
+                    while (samples.size > 1 && now - samples.first().first > SLOW_WINDOW_MS) samples.removeFirst()
+                    if (now - lastChangeAt > STALL_MS) {
+                        verdict = "aucune donnée reçue depuis ${STALL_MS / 1000} s"
+                        work.cancel()
+                        return@launch
+                    }
+                    // Only the network part counts: the local remux after a parallel fetch is not slow.
+                    val onNetwork = download.video?.videoUrl?.startsWith("http") == true
+                    val window = now - samples.first().first
+                    if (allowSlowCut && onNetwork && now - startedAt >= SLOW_AFTER_MS &&
+                        window >= SLOW_WINDOW_MS - 2 * WATCH_STEP_MS &&
+                        bytes - samples.first().second < SLOW_MIN_BYTES
+                    ) {
+                        verdict = "hébergeur trop lent"
+                        work.cancel()
+                        return@launch
+                    }
+                }
+            }
+        }
+        try {
+            work.await()
+        } catch (e: CancellationException) {
+            val reason = verdict
+            if (reason != null && isActive) IllegalStateException(reason) else throw e
+        } finally {
+            guard?.cancel()
+        }
+    }
+
+    /** The other videos of the episode, for when the one being downloaded fails. */
+    private class VideoCandidates(private val source: AnimeSource, private val hosters: List<Hoster>) {
+        private var pending: ArrayDeque<Video>? = null
+
+        suspend fun next(failedHosts: Set<String>, tried: Set<String>): Video? {
+            val queue = pending ?: load().also { pending = it }
+            var resolutions = 0
+            while (queue.isNotEmpty() && resolutions < MAX_RESOLUTIONS) {
+                val video = queue.removeFirst()
+                if (video.videoUrl.isNotBlank() && hostOf(video.videoUrl) in failedHosts) continue
+                resolutions++
+                val resolved = HosterLoader.getResolvedVideo(source, video) ?: continue
+                val url = resolved.videoUrl
+                if (url.isBlank() || url in tried || hostOf(url) in failedHosts) continue
+                if (!EpisodeMediaValidator.isAcceptableVideoUrl(url)) continue
+                return resolved
+            }
+            return null
+        }
+
+        private suspend fun load(): ArrayDeque<Video> {
+            val all = hosters.flatMap { hoster ->
+                (EpisodeLoader.loadHosterVideos(source, hoster, force = true) as? HosterState.Ready)
+                    ?.videoList.orEmpty()
+            }
+            return ArrayDeque(all.sortedByDescending { it.preferred })
         }
     }
 
@@ -826,6 +957,7 @@ class AnimeDownloader(
         val statCallback = StatisticsCallback { s ->
             val outTime = (s.time / 1000.0).toLong()
 
+            if (progressStart == 0 && s.size > 0) download.downloadedBytes = s.size
             if (duration != 0L && outTime > 0) {
                 download.progress = progressStart + (progressSpan * outTime / duration).toInt()
             }
@@ -1197,6 +1329,20 @@ class AnimeDownloader(
         private const val DOWNLOADS_QUEUED_WARNING_THRESHOLD = 20
     }
 }
+
+// An episode tries up to this many hosters before it is reported as failed.
+private const val MAX_HOSTER_ATTEMPTS = 4
+private const val MAX_RESOLUTIONS = 8
+
+// Watchdog of a network download: how often it looks, how long without any data is a stall, and the
+// speed (over the last SLOW_WINDOW_MS, after SLOW_AFTER_MS) under which a hoster is left for another.
+private const val WATCH_STEP_MS = 5_000L
+private const val STALL_MS = 120_000L
+private const val SLOW_AFTER_MS = 150_000L
+private const val SLOW_WINDOW_MS = 60_000L
+private const val SLOW_MIN_BYTES = 6L * 1024 * 1024
+
+private fun hostOf(url: String): String? = url.toHttpUrlOrNull()?.host
 
 // Arbitrary minimum required space to start a download: 200 MB
 private const val MIN_DISK_SPACE = 200L * 1024 * 1024

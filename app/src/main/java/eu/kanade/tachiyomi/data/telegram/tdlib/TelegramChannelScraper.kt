@@ -1,7 +1,10 @@
 package eu.kanade.tachiyomi.data.telegram.tdlib
 
+import eu.kanade.tachiyomi.data.telegram.TelegramLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 
 /**
@@ -18,11 +21,8 @@ class TelegramChannelScraper(
 ) {
 
     /**
-     * Résout une référence de canal en chatId TDLib.
-     *
-     * TODO(Extension) : brancher cette méthode sur le champ "channelId" fourni
-     * par l'extension. Ne pas accepter un lien d'invitation si l'utilisateur
-     * n'a pas explicitement rejoint le canal.
+     * Résout une référence de canal en chatId TDLib. Un lien d'invitation n'est
+     * accepté que si le compte a déjà rejoint le canal.
      */
     suspend fun resolveChannelId(channelRef: String): Long = withContext(Dispatchers.IO) {
         val ref = channelRef.trim()
@@ -75,6 +75,11 @@ class TelegramChannelScraper(
     suspend fun getChannelInfo(channelId: Long): TelegramChannelInfo = withContext(Dispatchers.IO) {
         val client = authManager.requireClient()
         val chat = client.sendAwait<TdApi.Chat>(TdApi.GetChat(channelId))
+        TelegramLog.d(
+            "scraper",
+            "GetChat chatId=$channelId type=${chat.type::class.java.simpleName} titre=${TelegramLog.clip(chat.title)} " +
+                "dernierMessage=${chat.lastMessage?.id} nonLus=${chat.unreadCount} photo=${chat.photo != null}",
+        )
 
         var isMember = true
         var isForum = false
@@ -106,7 +111,40 @@ class TelegramChannelScraper(
             isChannel = (chat.type as? TdApi.ChatTypeSupergroup)?.isChannel ?: false,
             isMember = isMember,
             isForum = isForum,
+            photoPath = chatPhotoPath(client, chat),
         )
+    }
+
+    /**
+     * Photo du canal (grande taille), téléchargée dans le cache TDLib. Null si
+     * le canal n'en a pas ou si le téléchargement échoue : la bannière de repli
+     * prend alors le relais.
+     */
+    private suspend fun chatPhotoPath(client: Client, chat: TdApi.Chat): String? {
+        val file = chat.photo?.big ?: run {
+            TelegramLog.d("scraper", "photo chatId=${chat.id}: le canal n'a pas de photo")
+            return null
+        }
+        if (file.local.isDownloadingCompleted && file.local.path.isNotBlank()) {
+            TelegramLog.d("scraper", "photo chatId=${chat.id}: déjà en cache ${file.local.path} (${file.size} o)")
+            return file.local.path
+        }
+        val start = System.nanoTime()
+        var failure: Throwable? = null
+        val downloaded = withTimeoutOrNull(PHOTO_TIMEOUT_MS) {
+            runCatching {
+                client.sendAwait<TdApi.File>(TdApi.DownloadFile(file.id, 1, 0, 0, true))
+            }.onFailure { failure = it }.getOrNull()
+        }
+        val path = downloaded?.local?.path?.takeIf { it.isNotBlank() }
+        val ms = (System.nanoTime() - start) / 1_000_000
+        when {
+            path != null -> TelegramLog.i("scraper", "photo chatId=${chat.id}: téléchargée en $ms ms → $path (${downloaded?.size} o)")
+            failure != null -> TelegramLog.w("scraper", "photo chatId=${chat.id}: ERREUR TDLib après $ms ms: ${failure?.message}", failure)
+            downloaded == null -> TelegramLog.w("scraper", "photo chatId=${chat.id}: DÉLAI dépassé (${PHOTO_TIMEOUT_MS} ms)")
+            else -> TelegramLog.w("scraper", "photo chatId=${chat.id}: téléchargement terminé mais chemin vide (completed=${downloaded.local.isDownloadingCompleted})")
+        }
+        return path
     }
 
     /** Rejoint un canal public (ou un groupe) avec le compte connecté. */
@@ -140,6 +178,7 @@ class TelegramChannelScraper(
         messageLimit: Int = DEFAULT_MESSAGE_LIMIT,
         fromMessageId: Long = 0L,
         sinceMessageId: Long = 0L,
+        onProgress: ((messagesScanned: Int) -> Unit)? = null,
     ): TelegramScanResult = withContext(Dispatchers.IO) {
         if (channelId == 0L) {
             throw TelegramTdlibException(0, "chatId TDLib invalide.")
@@ -180,9 +219,17 @@ class TelegramChannelScraper(
         var newestMessageId = 0L
         var reachedStart = false
         var reachedKnownHistory = false
+        var pages = 0
+        var stopReason = "limite de messages atteinte"
+        val contentTypes = HashMap<String, Int>()
+        TelegramLog.i(
+            "scraper",
+            "scan chatId=$channelId DÉBUT curseur=$cursor limite=$messageLimit since=$sinceMessageId from=$fromMessageId",
+        )
 
         while (scannedMessages < messageLimit && !reachedKnownHistory) {
             val pageSize = minOf(MAX_PAGE_SIZE, messageLimit - scannedMessages)
+            val pageStart = System.nanoTime()
             val page = client.sendAwait<TdApi.Messages>(
                 TdApi.GetChatHistory(
                     channelId,
@@ -192,9 +239,16 @@ class TelegramChannelScraper(
                     false,
                 ),
             )
+            pages++
+            TelegramLog.d(
+                "scraper",
+                "scan chatId=$channelId page=$pages curseur=$cursor demandés=$pageSize reçus=${page.messages.size} " +
+                    "en ${(System.nanoTime() - pageStart) / 1_000_000} ms",
+            )
 
             if (page.messages.isEmpty()) {
                 reachedStart = true
+                stopReason = "page vide (début de l'historique)"
                 break
             }
 
@@ -215,10 +269,20 @@ class TelegramChannelScraper(
                 }
 
                 scannedMessages++
-                message.toFileMetadata()?.let(files::add)
+                val metadata = message.toFileMetadata()
+                if (metadata != null) {
+                    files.add(metadata)
+                } else {
+                    val type = message.content::class.java.simpleName
+                    contentTypes[type] = (contentTypes[type] ?: 0) + 1
+                }
             }
 
-            if (reachedKnownHistory) break
+            onProgress?.invoke(scannedMessages)
+            if (reachedKnownHistory) {
+                stopReason = "historique déjà connu atteint (since=$sinceMessageId)"
+                break
+            }
 
             // Ne pas conclure « début d'historique » sur une page incomplète :
             // TDLib peut renvoyer moins de messages que demandé alors qu'il en
@@ -227,12 +291,18 @@ class TelegramChannelScraper(
             // Sécurité anti-boucle : ne pas redemander indéfiniment le même message.
             if (pageOldest == Long.MAX_VALUE || pageOldest == cursor) {
                 reachedStart = true
+                stopReason = "garde anti-boucle (même message redemandé: pageOldest=$pageOldest curseur=$cursor)"
                 break
             }
 
             cursor = pageOldest
         }
 
+        TelegramLog.i(
+            "scraper",
+            "scan chatId=$channelId FIN pages=$pages messages=$scannedMessages fichiers=${files.size} " +
+                "arrêt=«$stopReason» messages_sans_fichier=$contentTypes",
+        )
         TelegramScanResult(
             files = files.distinctBy { it.messageId },
             messagesScanned = scannedMessages,
@@ -459,6 +529,7 @@ class TelegramChannelScraper(
 
     private companion object {
         const val DEFAULT_MESSAGE_LIMIT = 200
+        const val PHOTO_TIMEOUT_MS = 15_000L
         const val MAX_PAGE_SIZE = 100
         const val SEARCH_LIMIT = 200
         const val MAX_FILENAME_LENGTH = 180
@@ -532,6 +603,8 @@ data class TelegramChannelInfo(
     val isChannel: Boolean = false,
     val isMember: Boolean = true,
     val isForum: Boolean = false,
+    /** Chemin local de la photo du canal (cache TDLib), null si absente. */
+    val photoPath: String? = null,
 )
 
 /** Résultat d'une passe de lecture d'historique. */

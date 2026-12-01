@@ -10,7 +10,9 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.telegram.TelegramChannelDetailScreen
 import eu.kanade.presentation.util.Screen
+import eu.kanade.tachiyomi.data.telegram.index.TelegramMediaKind
 import eu.kanade.tachiyomi.ui.entries.anime.AnimeScreen
+import eu.kanade.tachiyomi.ui.entries.manga.MangaScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -83,13 +85,15 @@ class TelegramChannelScreen(
                 navigator.push(TelegramChannelScreen(model, chatId, unresolvedOnly = true))
             },
             onWorkClick = { work ->
-                model.openWork(work) { animeId ->
-                    navigator.push(AnimeScreen(animeId, fromSource = true))
+                model.openWork(work) { entryId ->
+                    if (model.entryKind == TelegramMediaKind.DOCUMENT) {
+                        navigator.push(MangaScreen(entryId, fromSource = true))
+                    } else {
+                        navigator.push(AnimeScreen(entryId, fromSource = true))
+                    }
                 }
             },
-            onRecognizeWork = { work, provider ->
-                model.recognizeWork(work, provider)
-            },
+            onRecognizeWork = { work -> model.recognizeWork(work) },
             onRenameWork = { work, title -> model.renameWork(work, title) },
             onMergeWork = { source, target -> model.mergeWorks(source, target) },
             onSeparateWork = { work -> model.unmergeWork(work) },

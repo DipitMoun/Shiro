@@ -98,6 +98,28 @@ object TelegramFileHeuristics {
     /** Vrai si le titre lui-même est un nom de fichier d'export. */
     fun isGenericTitle(title: String): Boolean {
         val key = TelegramTitleParser.slug(title)
-        return GENERIC_TITLE.matches(key) || GENERIC_VIDEO_TITLE.matches(key)
+        return GENERIC_TITLE.matches(key) || GENERIC_VIDEO_TITLE.matches(key) || isGibberish(title)
     }
+
+    /**
+     * Identifiant aléatoire pris pour un titre (« 5nfjur9 ») : un seul mot
+     * alphanumérique d'au moins 5 caractères dont les lettres et les chiffres
+     * alternent au moins deux fois. « 7seeds » ou « re0 » ne passent pas.
+     */
+    fun isGibberish(title: String): Boolean {
+        val t = title.trim()
+        if (t.length < 4 || t.length > 16 || !GIBBERISH_SHAPE.matches(t)) return false
+        // Numéro seul (« 152521 ») ou identifiant hexadécimal (« bbbdc4 », « a8c8 »).
+        if (t.length >= 5 && t.all { it.isDigit() }) return true
+        if (HEX_ID.matches(t) && t.any { it.isDigit() } && t.any { it.isLetter() }) return true
+        if (t.length < 5) return false
+        var transitions = 0
+        for (i in 1 until t.length) {
+            if (t[i - 1].isDigit() != t[i].isDigit()) transitions++
+        }
+        return transitions >= 2
+    }
+
+    private val GIBBERISH_SHAPE = Regex("^[A-Za-z0-9]+$")
+    private val HEX_ID = Regex("^[0-9a-fA-F]{4,12}$")
 }

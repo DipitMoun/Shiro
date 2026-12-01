@@ -38,6 +38,13 @@ data class ThemeAnime(
 /** A theme ready to be played: where to stream it from. Never stored, never copied. */
 data class ResolvedTheme(val streamUrl: String, val isAudioOnly: Boolean)
 
+/** An anime with all its themes, as the music sheet of the anime page needs them. */
+data class ThemeBundle(
+    val title: String?,
+    val coverUrl: String?,
+    val themes: List<ParsedTheme>,
+)
+
 /** What AnimeThemes says about one theme. */
 data class ThemeDetails(
     val slug: String?,
@@ -56,6 +63,8 @@ data class ParsedTheme(
     val artist: String?,
     val audioLink: String?,
     val videoLink: String?,
+    /** "OP", "ED" or "IN" (insert song). */
+    val type: String = slug.take(2).uppercase(),
 ) {
     fun toOption() = ThemeOption(id, slug, songTitle, artist)
 
@@ -77,6 +86,29 @@ object AnimeThemesGraphQl {
     fun query(anilistId: Long): String = """
         {
           findAnimeByExternalSite(site: ANILIST, id: [$anilistId]) {
+            animethemes {
+              id
+              slug
+              type
+              sequence
+              song {
+                title { romaji native }
+                performances { artist { ... on Artist { name { main } } } }
+              }
+              animethemeentries {
+                videos { nodes { link audio { link } } }
+              }
+            }
+          }
+        }
+    """.trimIndent()
+
+    /** Same as [query], with the title and the artwork of the anime (music sheet of the anime page). */
+    fun bundleQuery(anilistId: Long): String = """
+        {
+          findAnimeByExternalSite(site: ANILIST, id: [$anilistId]) {
+            title { romaji english }
+            images { nodes { link facet } }
             animethemes {
               id
               slug
@@ -139,10 +171,26 @@ object AnimeThemesGraphQl {
      * The themes in an answer. Null when the answer is not usable (errors, no data); an empty list
      * when AnimeThemes answered but does not know the anime.
      */
-    fun parse(raw: String): List<ParsedTheme>? {
+    fun parse(raw: String): List<ParsedTheme>? = parseBundle(raw)?.themes
+
+    /** The anime of an answer with its themes; null when the answer is not usable. */
+    fun parseBundle(raw: String): ThemeBundle? {
         val root = runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: return null
         val animes = (root["data"] as? JsonObject)?.get("findAnimeByExternalSite") as? JsonArray ?: return null
-        val themes = animes.firstOrNull().asObject()?.get("animethemes") as? JsonArray ?: return emptyList()
+        val anime = animes.firstOrNull().asObject()
+        val title = anime?.get("title").asObject()
+        val images = ((anime?.get("images").asObject()?.get("nodes") as? JsonArray).orEmpty()).mapNotNull { it.asObject() }
+        val cover = images.firstOrNull { it["facet"].asString() == "LARGE_COVER" }?.get("link").asString()
+            ?: images.firstNotNullOfOrNull { it["link"].asString() }
+        val themes = anime?.get("animethemes") as? JsonArray ?: return ThemeBundle(null, null, emptyList())
+        return ThemeBundle(
+            title = title?.get("english").asString() ?: title?.get("romaji").asString(),
+            coverUrl = cover?.takeIf(::isHttp),
+            themes = parseThemes(themes),
+        )
+    }
+
+    private fun parseThemes(themes: JsonArray): List<ParsedTheme> {
         return themes.mapNotNull { element ->
             val theme = element.asObject() ?: return@mapNotNull null
             val id = theme["id"].asLong() ?: return@mapNotNull null
@@ -158,7 +206,8 @@ object AnimeThemesGraphQl {
                 artist = ((song?.get("performances") as? JsonArray).orEmpty()
                     .firstNotNullOfOrNull { it.asObject()?.get("artist").asObject()?.get("name").asObject()?.get("main").asString() }),
                 audioLink = videos.firstNotNullOfOrNull { it["audio"].asObject()?.get("link").asString()?.takeIf(::isHttp) },
-                videoLink = videos.firstNotNullOfOrNull { it["link"].asString()?.takeIf(::isHttp) },
+                videoLink = videos.mapNotNull { it["link"].asString()?.takeIf(::isHttp) }
+                    .let { links -> links.firstOrNull { it.contains("-NC") } ?: links.firstOrNull() },
             )
         }
     }
@@ -189,6 +238,22 @@ class AnimeThemesClient(private val network: NetworkHelper) {
      */
     suspend fun fetchTheme(anilistId: Long, themeId: Long): ThemeDetails? =
         fetchThemes(anilistId)?.firstOrNull { it.id == themeId }?.toDetails()
+
+    /** Title, artwork and every theme of an anime. Null when the lookup fails. */
+    suspend fun bundleFor(anilistId: Long): ThemeBundle? = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = buildJsonObject { put("query", AnimeThemesGraphQl.bundleQuery(anilistId)) }.toString()
+            val request = POST(
+                GRAPHQL_URL,
+                Headers.Builder().add("Accept", "application/json").build(),
+                body.toRequestBody("application/json".toMediaType()),
+            )
+            network.client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use null
+                AnimeThemesGraphQl.parseBundle(response.body.string())
+            }
+        }.getOrNull()
+    }
 
     /** Anime of the whole AnimeThemes catalogue matching [text]. Null when the search fails. */
     suspend fun searchAnime(text: String): List<ThemeAnime>? = withContext(Dispatchers.IO) {

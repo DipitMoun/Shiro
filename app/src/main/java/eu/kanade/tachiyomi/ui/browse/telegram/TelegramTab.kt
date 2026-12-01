@@ -75,8 +75,7 @@ fun Screen.telegramTab(): TabContent {
                 onRemoveFile = model::removeFile,
                 onCreateWork = model::createWork,
                 onClickWork = { work ->
-                    val libraryId = work.libraryId
-                    if (libraryId != null) {
+                    model.openSavedWork(work) { libraryId ->
                         if (work.kind == TelegramSavedKind.VIDEO) {
                             navigator.push(AnimeScreen(libraryId))
                         } else {

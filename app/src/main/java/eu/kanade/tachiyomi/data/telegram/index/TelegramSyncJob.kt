@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.data.telegram.index
 
+import eu.kanade.tachiyomi.data.telegram.TelegramLog
 import android.content.Context
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -33,34 +34,66 @@ class TelegramSyncJob(
     workerParams: WorkerParameters,
 ) : CoroutineWorker(context, workerParams) {
 
-    override suspend fun doWork(): Result {
+    override suspend fun doWork(): Result = try {
+        runSync()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        TelegramLog.w(
+            "job",
+            "ANNULÉ par le système: stopReason=${runCatching { stopReason }.getOrNull()} tentative=$runAttemptCount " +
+                "(contraintes batterie/réseau ou remplacement de la tâche planifiée)",
+        )
+        throw e
+    }
+
+    private suspend fun runSync(): Result {
         val preferences: TelegramPreferences = Injekt.get()
+        TelegramLog.i(
+            "job",
+            "DÉBUT tentative=$runAttemptCount autoSync=${preferences.autoSyncEnabled} " +
+                "notifications=${preferences.notificationsEnabled} canaux=${preferences.allChatIds.size}",
+        )
         val savedStore: TelegramSavedWorkStore = Injekt.get()
         val hasWatch = savedStore.snapshot().any { it.watchEnabled }
 
         // La veille par œuvre fonctionne même si la synchro globale est coupée.
-        if (!preferences.autoSyncEnabled && !hasWatch) return Result.success()
+        if (!preferences.autoSyncEnabled && !hasWatch) {
+            TelegramLog.i("job", "rien à faire (synchro auto coupée, aucune veille)")
+            return Result.success()
+        }
 
         val authManager: TelegramAuthManager = Injekt.get()
-        if (!awaitReady(authManager)) return Result.success()
+        if (!awaitReady(authManager)) {
+            TelegramLog.w("job", "TDLib pas prêt (état=${authManager.authState.value::class.java.simpleName}), passage ignoré")
+            return Result.success()
+        }
 
         val manager: TelegramIndexManager = Injekt.get()
         if (preferences.autoSyncEnabled) {
             val summaries = runCatching { manager.syncAll() }
-                .onFailure { logcat(LogPriority.WARN, it) { "Synchronisation Telegram impossible" } }
+                .onFailure { TelegramLog.e("job", "syncAll a échoué: ${it::class.java.simpleName}: ${it.message}", it) }
                 .getOrElse { return Result.success() }
 
             if (preferences.notificationsEnabled) {
                 TelegramSyncNotifier(applicationContext).notify(summaries)
             }
+
+            // Reconnaissance des œuvres inconnues (AniList, Kitsu, TVmaze, Wikipédia).
+            // Durée bornée : le système tue un worker trop long, le reste reprend
+            // au prochain passage grâce au cache.
+            runCatching {
+                val done = kotlinx.coroutines.withTimeoutOrNull(RECOGNIZE_BUDGET_MS) { manager.recognizeAll() }
+                if (done == null) TelegramLog.w("job", "reconnaissance interrompue après ${RECOGNIZE_BUDGET_MS / 60_000} min (reprise au prochain passage)")
+            }
+                .onFailure { TelegramLog.e("job", "reconnaissance a échoué: ${it::class.java.simpleName}: ${it.message}", it) }
         }
 
         val savedWorkManager: TelegramSavedWorkManager = Injekt.get()
         val updates = runCatching {
             savedWorkManager.runDue(syncChannels = !preferences.autoSyncEnabled)
         }
-            .onFailure { logcat(LogPriority.WARN, it) { "Veille des œuvres Telegram impossible" } }
+            .onFailure { TelegramLog.e("job", "veille impossible: ${it::class.java.simpleName}: ${it.message}", it) }
             .getOrDefault(emptyList())
+        TelegramLog.i("job", "FIN veille: œuvres mises à jour=${updates.size}")
 
         if (preferences.notificationsEnabled && updates.isNotEmpty()) {
             TelegramSyncNotifier(applicationContext).notifyWatched(updates)
@@ -89,6 +122,8 @@ class TelegramSyncJob(
     }
 
     companion object {
+        private const val RECOGNIZE_BUDGET_MS = 6L * 60_000L
+
         private const val TAG = "TelegramSync"
         private const val WORK_NAME = "TelegramSync-periodic"
         private const val READY_TIMEOUT_MS = 60_000L

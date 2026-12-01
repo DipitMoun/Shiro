@@ -641,7 +641,9 @@ object TelegramTitleParser {
     )
 
     private val DOCUMENT_NOISE = Regex(
-        """(?i)\b(?:tomes?|volumes?|vol)\s*\.?\s*0*\d{1,4}\b|""" +
+        """(?i)(?<![\p{L}\p{N}])t\s*\.?\s*0*\d{1,3}(?![\p{L}\p{N}])|""" +
+            """(?<![\p{L}\p{N}])n&b(?![\p{L}\p{N}])|""" +
+            """\b(?:tomes?|volumes?|vol)\s*\.?\s*0*\d{1,4}\b|""" +
             """\b(?:chapitres?|chaps?|ch)\b\.?""",
     )
 
@@ -703,6 +705,11 @@ object TelegramTitleParser {
 
     private val RESIDUAL_SUFFIXES = listOf(
         Regex("""(?iu)\s*[-–:|]?\s*japanimations?\s*$"""),
+        // Mentions parasites des légendes (« GACHIAKUTA TOUTES LES CHAINES »).
+        Regex("""(?iu)\s*[-–:|]?\s*toutes\s+les\s+cha[iî]nes\s*$"""),
+        Regex("""(?iu)\s*[-–:|]?\s*tous\s+les\s+[ée]pisodes\s*$"""),
+        Regex("""(?iu)(?<=\S)\s+(?:fin|end|final|netflix|disney|amazon|prime|vfr|cor[ée]en|korean)\s*$"""),
+        Regex("""(?iu)(?<=\S)\s+en\s+fran[cç]ais\s*$"""),
         Regex("""(?iu)\s*[-–:|]?\s*[ée]pisode\s+suivant\s*$"""),
         Regex("""(?iu)\s*[-–:|]?\s*version\s+suivante\s*$"""),
         Regex("""(?iu)\s*[-–:|]?\s*(?:vostfr|vf|vo)\s*non\s*$"""),

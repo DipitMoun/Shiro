@@ -84,7 +84,6 @@ import eu.kanade.tachiyomi.data.telegram.index.TelegramIndexStore
 import eu.kanade.tachiyomi.data.telegram.index.TelegramLibraryImporter
 import eu.kanade.tachiyomi.data.telegram.index.TelegramWorkOverrideStore
 import eu.kanade.tachiyomi.data.telegram.index.TelegramWorkResolver
-import eu.kanade.tachiyomi.data.telegram.saved.TelegramExternalMetadataResolver
 import eu.kanade.tachiyomi.data.telegram.saved.TelegramSavedWorkManager
 import eu.kanade.tachiyomi.data.telegram.saved.TelegramSavedWorkStore
 import eu.kanade.tachiyomi.data.telegram.tdlib.TelegramAuthManager
@@ -314,8 +313,7 @@ class AppModule(val app: Application) : InjektModule {
         addSingletonFactory { TelegramWorkResolver(get(), get()) }
         addSingletonFactory { TelegramIndexManager(get(), get(), get(), get()) }
         addSingletonFactory { TelegramLibraryImporter(get()) }
-        addSingletonFactory { TelegramExternalMetadataResolver(get()) }
-        addSingletonFactory { TelegramSavedWorkManager(get(), get(), get(), get(), get()) }
+        addSingletonFactory { TelegramSavedWorkManager(get(), get(), get(), get()) }
 
         addSingletonFactory { MultiSourceWorkStore(app) }
         addSingletonFactory { MultiSourceMappingStore(app) }

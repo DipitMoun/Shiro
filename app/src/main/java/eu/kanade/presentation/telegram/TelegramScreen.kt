@@ -74,7 +74,7 @@ import coil3.compose.AsyncImage
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.telegram.index.TelegramMediaKind
 import eu.kanade.tachiyomi.data.telegram.index.TelegramSyncState
-import eu.kanade.tachiyomi.data.telegram.saved.TelegramMetadataProvider
+import eu.kanade.tachiyomi.data.telegram.index.TelegramMetadataProvider
 import eu.kanade.tachiyomi.data.telegram.saved.TelegramSavedKind
 import eu.kanade.tachiyomi.data.telegram.saved.TelegramSavedWork
 import eu.kanade.tachiyomi.data.telegram.tdlib.TelegramAuthState
@@ -108,7 +108,7 @@ fun TelegramScreen(
     onResyncWork: (String) -> Unit,
     onDeleteWork: (String) -> Unit,
     onSetWatch: (String, Boolean, Int) -> Unit,
-    onResolveWork: (String, String?, TelegramMetadataProvider) -> Unit,
+    onResolveWork: (String, String?) -> Unit,
 ) {
     val sync = state.syncState
 
@@ -229,9 +229,9 @@ fun TelegramScreen(
             MetadataWorkDialog(
                 work = work,
                 onDismiss = { anilistWork = null },
-                onConfirm = { query, provider ->
+                onConfirm = { query ->
                     anilistWork = null
-                    onResolveWork(work.id, query, provider)
+                    onResolveWork(work.id, query)
                 },
             )
         }
@@ -1184,13 +1184,10 @@ private fun WatchWorkDialog(
 private fun MetadataWorkDialog(
     work: TelegramSavedWork,
     onDismiss: () -> Unit,
-    onConfirm: (String?, TelegramMetadataProvider) -> Unit,
+    onConfirm: (String?) -> Unit,
 ) {
     var query by remember(work.id) {
         mutableStateOf(work.resolution?.title ?: work.title)
-    }
-    var provider by remember(work.id) {
-        mutableStateOf(TelegramMetadataProvider.ANILIST)
     }
 
     AlertDialog(
@@ -1206,28 +1203,6 @@ private fun MetadataWorkDialog(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                 }
-                Text(
-                    text = "Source",
-                    style = MaterialTheme.typography.labelMedium,
-                )
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    TelegramMetadataProvider.values().toList().chunked(2).forEach { row ->
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            row.forEach { item ->
-                                FilterChip(
-                                    selected = provider == item,
-                                    onClick = { provider = item },
-                                    label = { Text(item.label) },
-                                )
-                            }
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(8.dp))
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
@@ -1236,7 +1211,7 @@ private fun MetadataWorkDialog(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "La fiche est mise à jour après la recherche, sans bloquer l'application.",
+                    text = "Recherche automatique : AniList, puis Kitsu, TVmaze et Wikipédia.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1244,7 +1219,7 @@ private fun MetadataWorkDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onConfirm(query.takeIf { it.isNotBlank() }, provider) },
+                onClick = { onConfirm(query.takeIf { it.isNotBlank() }) },
             ) {
                 Text("Chercher")
             }

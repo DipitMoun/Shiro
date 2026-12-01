@@ -42,6 +42,7 @@
 
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
@@ -408,6 +409,11 @@
         <service
             android:name=".data.player.service.HttpServerService"
             android:foregroundServiceType="dataSync" />
+        <service
+            android:name=".data.music.MusicPlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
         <service
             android:name=".data.social.matrix.sync.MatrixSyncService"
             android:exported="false"

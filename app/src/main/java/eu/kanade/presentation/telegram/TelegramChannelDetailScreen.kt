@@ -61,7 +61,6 @@ import eu.kanade.presentation.library.components.CollectionDetailHeader
 import eu.kanade.presentation.library.components.LibrarySectionHeader
 import eu.kanade.presentation.library.components.collectionWorkCountLabel
 import eu.kanade.tachiyomi.R
-import eu.kanade.tachiyomi.data.telegram.saved.TelegramMetadataProvider
 import eu.kanade.tachiyomi.ui.browse.telegram.TelegramChannelUi
 import eu.kanade.tachiyomi.ui.browse.telegram.TelegramWorkUi
 import kotlinx.collections.immutable.persistentListOf
@@ -77,7 +76,7 @@ fun TelegramChannelDetailScreen(
     navigateUp: () -> Unit,
     onOpenUnresolved: () -> Unit,
     onWorkClick: (TelegramWorkUi) -> Unit,
-    onRecognizeWork: (TelegramWorkUi, TelegramMetadataProvider) -> Unit,
+    onRecognizeWork: (TelegramWorkUi) -> Unit,
     onRenameWork: (TelegramWorkUi, String) -> Unit,
     onMergeWork: (TelegramWorkUi, TelegramWorkUi) -> Unit,
     onSeparateWork: (TelegramWorkUi) -> Unit,
@@ -90,7 +89,6 @@ fun TelegramChannelDetailScreen(
     onRemove: () -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
-    var recognitionWork by remember { mutableStateOf<TelegramWorkUi?>(null) }
     var renameWork by remember { mutableStateOf<TelegramWorkUi?>(null) }
     var mergeSource by remember { mutableStateOf<TelegramWorkUi?>(null) }
     var removeConfirm by remember { mutableStateOf(false) }
@@ -255,8 +253,7 @@ fun TelegramChannelDetailScreen(
                     TelegramWorkGridCard(
                         work = work,
                         onClick = { onWorkClick(work) },
-                        onRecognize = { provider -> onRecognizeWork(work, provider) },
-                        onChooseRecognition = { recognitionWork = work },
+                        onRecognize = { onRecognizeWork(work) },
                         onRename = {
                             renameWork = work
                         },
@@ -270,40 +267,6 @@ fun TelegramChannelDetailScreen(
                 }
             }
         }
-    }
-
-    recognitionWork?.let { work ->
-        AlertDialog(
-            onDismissRequest = { recognitionWork = null },
-            title = { Text("Reconnaître « ${work.title} »") },
-            text = {
-                Column {
-                    Text(
-                        text = "Choisis la source de métadonnées. " +
-                            "AniList est recommandé pour les animés.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    TelegramMetadataProvider.entries.forEach { provider ->
-                        TextButton(
-                            onClick = {
-                                recognitionWork = null
-                                onRecognizeWork(work, provider)
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(provider.label, modifier = Modifier.fillMaxWidth())
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { recognitionWork = null }) {
-                    Text("Annuler")
-                }
-            },
-        )
     }
 
     renameWork?.let { work ->
@@ -418,8 +381,7 @@ fun TelegramChannelDetailScreen(
 private fun TelegramWorkGridCard(
     work: TelegramWorkUi,
     onClick: () -> Unit,
-    onRecognize: (TelegramMetadataProvider) -> Unit,
-    onChooseRecognition: () -> Unit,
+    onRecognize: () -> Unit,
     onRename: () -> Unit,
     onMerge: () -> Unit,
     onSeparate: () -> Unit,
@@ -545,17 +507,10 @@ private fun TelegramWorkGridCard(
                 },
             )
             DropdownMenuItem(
-                text = { Text("Reconnaître (AniList)") },
+                text = { Text("Relancer la reconnaissance") },
                 onClick = {
                     menuExpanded = false
-                    onRecognize(TelegramMetadataProvider.ANILIST)
-                },
-            )
-            DropdownMenuItem(
-                text = { Text("Choisir la source…") },
-                onClick = {
-                    menuExpanded = false
-                    onChooseRecognition()
+                    onRecognize()
                 },
             )
             DropdownMenuItem(

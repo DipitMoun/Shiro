@@ -123,7 +123,7 @@ fun AnimeScreen(
     onAddToLibraryClicked: () -> Unit,
     onWebViewClicked: (() -> Unit)?,
     onWebViewLongClicked: (() -> Unit)?,
-    onTrackingClicked: (() -> Unit)?,
+    onMusicClicked: (() -> Unit)?,
     onChatClicked: (() -> Unit)? = null,
 
     // For tags menu
@@ -198,7 +198,7 @@ fun AnimeScreen(
             onAddToLibraryClicked = onAddToLibraryClicked,
             onWebViewClicked = onWebViewClicked,
             onWebViewLongClicked = onWebViewLongClicked,
-            onTrackingClicked = onTrackingClicked,
+            onMusicClicked = onMusicClicked,
             onChatClicked = onChatClicked,
             onTagSearch = onTagSearch,
             onCopyTagToClipboard = onCopyTagToClipboard,
@@ -246,7 +246,7 @@ fun AnimeScreen(
             onAddToLibraryClicked = onAddToLibraryClicked,
             onWebViewClicked = onWebViewClicked,
             onWebViewLongClicked = onWebViewLongClicked,
-            onTrackingClicked = onTrackingClicked,
+            onMusicClicked = onMusicClicked,
             onChatClicked = onChatClicked,
             onTagSearch = onTagSearch,
             onCopyTagToClipboard = onCopyTagToClipboard,
@@ -298,7 +298,7 @@ private fun AnimeScreenSmallImpl(
     onAddToLibraryClicked: () -> Unit,
     onWebViewClicked: (() -> Unit)?,
     onWebViewLongClicked: (() -> Unit)?,
-    onTrackingClicked: (() -> Unit)?,
+    onMusicClicked: (() -> Unit)?,
     onChatClicked: (() -> Unit)? = null,
 
     // For tags menu
@@ -517,13 +517,12 @@ private fun AnimeScreenSmallImpl(
                     ) {
                         AnimeActionRow(
                             favorite = state.anime.favorite,
-                            trackingCount = state.trackingCount,
                             nextUpdate = nextUpdate,
                             isUserIntervalMode = state.anime.fetchInterval < 0,
                             onAddToLibraryClicked = onAddToLibraryClicked,
                             onWebViewClicked = onWebViewClicked,
                             onWebViewLongClicked = onWebViewLongClicked,
-                            onTrackingClicked = onTrackingClicked,
+                            onMusicClicked = onMusicClicked,
                             onChatClicked = onChatClicked,
                             onEditIntervalClicked = onEditIntervalClicked,
                             onEditCategory = onEditCategoryClicked,
@@ -658,7 +657,7 @@ fun AnimeScreenLargeImpl(
     onAddToLibraryClicked: () -> Unit,
     onWebViewClicked: (() -> Unit)?,
     onWebViewLongClicked: (() -> Unit)?,
-    onTrackingClicked: (() -> Unit)?,
+    onMusicClicked: (() -> Unit)?,
     onChatClicked: (() -> Unit)? = null,
 
     // For tags menu
@@ -854,13 +853,12 @@ fun AnimeScreenLargeImpl(
                             )
                             AnimeActionRow(
                                 favorite = state.anime.favorite,
-                                trackingCount = state.trackingCount,
                                 nextUpdate = nextUpdate,
                                 isUserIntervalMode = state.anime.fetchInterval < 0,
                                 onAddToLibraryClicked = onAddToLibraryClicked,
                                 onWebViewClicked = onWebViewClicked,
                                 onWebViewLongClicked = onWebViewLongClicked,
-                                onTrackingClicked = onTrackingClicked,
+                                onMusicClicked = onMusicClicked,
                                 onChatClicked = onChatClicked,
                                 onEditIntervalClicked = onEditIntervalClicked,
                                 onEditCategory = onEditCategoryClicked,

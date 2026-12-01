@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.data.telegram
 
 import android.content.Context
 import androidx.core.content.edit
+import eu.kanade.tachiyomi.data.telegram.index.TelegramMediaKind
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -19,13 +20,78 @@ class TelegramPreferences(context: Context) {
         set(value) = prefs.edit { putStringSet("doc_chats", value.map { it.toString() }.toSet()) }
 
     /**
-     * Canaux volontairement masqués dans la source Telegram. Ils restent connus
-     * et réactivables depuis le filtre, mais ne sont plus synchronisés.
+     * Canaux désactivés dans la partie Animés : ils restent connus et
+     * réactivables, mais ne sont plus synchronisés pour ce type.
      */
-    var disabledChats: Set<Long>
-        get() = prefs.getStringSet("disabled_chats", emptySet())?.mapNotNull { it.toLongOrNull() }?.toSet()
-            ?: emptySet()
-        set(value) = prefs.edit { putStringSet("disabled_chats", value.map { it.toString() }.toSet()) }
+    var disabledVideoChats: Set<Long>
+        get() = readLongSet("disabled_video_chats")
+        set(value) = writeLongSet("disabled_video_chats", value)
+
+    /** Canaux désactivés dans la partie Mangas (même principe). */
+    var disabledDocChats: Set<Long>
+        get() = readLongSet("disabled_doc_chats")
+        set(value) = writeLongSet("disabled_doc_chats", value)
+
+    /** Les catégories Telegram existantes ont été regroupées une fois : plus jamais. */
+    var categoriesMigrated: Boolean
+        get() = prefs.getBoolean("categories_migrated", false)
+        set(value) = prefs.edit { putBoolean("categories_migrated", value) }
+
+    /** Les entrées aux titres génériques ont été retirées de la bibliothèque une fois. */
+    var genericWorksCleaned: Boolean
+        get() = prefs.getBoolean("generic_works_cleaned", false)
+        set(value) = prefs.edit { putBoolean("generic_works_cleaned", value) }
+
+    init {
+        migrateModes()
+    }
+
+    /**
+     * Passage de l'ancien modèle (une liste de canaux désactivés commune) au
+     * modèle par type. Un canal connu sans mode (anciennes versions) reste
+     * visible dans les deux parties : l'absence d'œuvres du bon type le masquera.
+     */
+    private fun migrateModes() {
+        if (prefs.getBoolean("modes_migrated_v2", false)) return
+        val legacyDisabled = readLongSet("disabled_chats")
+        val video = videoChats
+        val doc = docChats
+        val titled = channelTitles.keys
+        val orphans = titled - video - doc
+        videoChats = video + orphans
+        docChats = doc + orphans
+        disabledVideoChats = legacyDisabled.intersect(videoChats)
+        disabledDocChats = legacyDisabled.intersect(docChats)
+        TelegramLog.i(
+            "prefs",
+            "migration des modes: ancienne liste désactivés=$legacyDisabled vidéo=$video doc=$doc " +
+                "orphelins_ajoutés_aux_deux=$orphans → vidéo=$videoChats doc=$docChats " +
+                "désactivés_vidéo=$disabledVideoChats désactivés_doc=$disabledDocChats",
+        )
+        prefs.edit {
+            remove("disabled_chats")
+            putBoolean("modes_migrated_v2", true)
+        }
+    }
+
+    /** Canaux suivis pour un type, y compris ceux désactivés. */
+    fun chatsFor(kind: TelegramMediaKind): Set<Long> =
+        if (kind == TelegramMediaKind.DOCUMENT) docChats else videoChats
+
+    /** Canaux désactivés pour un type. */
+    fun disabledFor(kind: TelegramMediaKind): Set<Long> =
+        if (kind == TelegramMediaKind.DOCUMENT) disabledDocChats else disabledVideoChats
+
+    /** Canaux réellement synchronisés et visibles pour un type. */
+    fun enabledChatsFor(kind: TelegramMediaKind): Set<Long> = chatsFor(kind) - disabledFor(kind)
+
+    fun setEnabled(kind: TelegramMediaKind, chatId: Long, enabled: Boolean) {
+        if (kind == TelegramMediaKind.DOCUMENT) {
+            disabledDocChats = if (enabled) disabledDocChats - chatId else disabledDocChats + chatId
+        } else {
+            disabledVideoChats = if (enabled) disabledVideoChats - chatId else disabledVideoChats + chatId
+        }
+    }
 
     /** Intervalle de synchronisation automatique, en minutes (15 minimum). */
     var syncIntervalMinutes: Int
@@ -47,11 +113,6 @@ class TelegramPreferences(context: Context) {
     var isConnected: Boolean
         get() = prefs.getBoolean("is_connected", false)
         set(value) = prefs.edit { putBoolean("is_connected", value) }
-
-    /** Clé gratuite OMDb, utilisée uniquement pour les métadonnées IMDb. */
-    var omdbApiKey: String
-        get() = prefs.getString("omdb_api_key", "").orEmpty()
-        set(value) = prefs.edit { putString("omdb_api_key", value.trim()) }
 
     /** Les anciennes URLs d'épisodes (fileId seul) ont été régénérées avec messageId. */
     var episodeUrlsMigrated: Boolean
@@ -108,7 +169,8 @@ class TelegramPreferences(context: Context) {
         forcedWorks = forced
         videoChats = videoChats - chatId
         docChats = docChats - chatId
-        disabledChats = disabledChats - chatId
+        disabledVideoChats = disabledVideoChats - chatId
+        disabledDocChats = disabledDocChats - chatId
     }
 
     fun removeAll() {
@@ -117,7 +179,8 @@ class TelegramPreferences(context: Context) {
             remove(KEY_FORCED_WORKS)
             remove("video_chats")
             remove("doc_chats")
-            remove("disabled_chats")
+            remove("disabled_video_chats")
+            remove("disabled_doc_chats")
             remove("omdb_api_key")
             remove("index_repair_version")
             remove("last_global_sync")
@@ -125,13 +188,20 @@ class TelegramPreferences(context: Context) {
         }
     }
 
-    /** Tous les canaux connus, y compris ceux masqués par le filtre. */
+    /** Tous les canaux suivis, tous types confondus, y compris les désactivés. */
     val knownChatIds: Set<Long>
-        get() = videoChats + docChats + channelTitles.keys
+        get() = videoChats + docChats
 
-    /** Canaux réellement synchronisés et visibles dans la source. */
+    /** Canaux réellement synchronisés : actifs dans au moins un des deux types. */
     val allChatIds: Set<Long>
-        get() = knownChatIds - disabledChats
+        get() = enabledChatsFor(TelegramMediaKind.VIDEO) + enabledChatsFor(TelegramMediaKind.DOCUMENT)
+
+    private fun readLongSet(key: String): Set<Long> =
+        prefs.getStringSet(key, emptySet())?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet()
+
+    private fun writeLongSet(key: String, value: Set<Long>) {
+        prefs.edit { putStringSet(key, value.map { it.toString() }.toSet()) }
+    }
 
     private fun readLongMap(key: String): Map<Long, String> {
         val raw = prefs.getString(key, null) ?: return emptyMap()
@@ -163,5 +233,6 @@ class TelegramPreferences(context: Context) {
 fun selectedTelegramChatIds(
     videoChats: Set<Long>,
     docChats: Set<Long>,
-    disabledChats: Set<Long>,
-): Set<Long> = (videoChats + docChats) - disabledChats
+    disabledVideoChats: Set<Long>,
+    disabledDocChats: Set<Long>,
+): Set<Long> = (videoChats - disabledVideoChats) + (docChats - disabledDocChats)

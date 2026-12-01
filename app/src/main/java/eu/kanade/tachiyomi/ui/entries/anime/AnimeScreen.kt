@@ -68,6 +68,8 @@ import eu.kanade.tachiyomi.ui.browse.anime.migration.search.MigrateAnimeSearchSc
 import eu.kanade.tachiyomi.ui.browse.anime.source.browse.BrowseAnimeSourceScreen
 import eu.kanade.tachiyomi.ui.browse.anime.source.globalsearch.GlobalAnimeSearchScreen
 import eu.kanade.tachiyomi.ui.category.CategoriesTab
+import eu.kanade.tachiyomi.ui.entries.anime.music.AnimeMusicScreenModel
+import eu.kanade.tachiyomi.ui.entries.anime.music.AnimeMusicSheet
 import eu.kanade.tachiyomi.ui.entries.anime.track.AnimeTrackInfoDialogHomeScreen
 import eu.kanade.tachiyomi.ui.home.HomeScreen
 import eu.kanade.tachiyomi.ui.library.anime.AnimeLibraryTab
@@ -162,6 +164,8 @@ class AnimeScreen(
         val shownMapping = if (isTelegram) telegramMappingState else mappingState
         val canShowSources = isMultiSource || (isTelegram && telegramChannels.isNotEmpty())
         var showSources by rememberSaveable { mutableStateOf(false) }
+        var showMusic by rememberSaveable { mutableStateOf(false) }
+        val musicModel = rememberScreenModel { AnimeMusicScreenModel(successState.anime.title) }
 
         LaunchedEffect(isMultiSource, successState.anime.url) {
             mappingModel?.load()
@@ -245,13 +249,8 @@ class AnimeScreen(
                     screenModel.source,
                 )
             }.takeIf { isAnimeHttpSource },
-            onTrackingClicked = {
-                if (!successState.hasLoggedInTrackers) {
-                    navigator.push(SettingsScreen(SettingsScreen.Destination.Tracking))
-                } else {
-                    screenModel.showTrackDialog()
-                }
-            }.takeIf { successState.anime.fetchType == FetchType.Episodes },
+            onMusicClicked = { showMusic = true }
+                .takeIf { successState.anime.fetchType == FetchType.Episodes },
             onChatClicked = {
                 val anime = successState.anime
                 val workId = WorkId.localStable(anime.source, anime.url)
@@ -353,6 +352,10 @@ class AnimeScreen(
                 null
             },
         )
+
+        if (showMusic) {
+            AnimeMusicSheet(model = musicModel, onDismiss = { showMusic = false })
+        }
 
         if (showSources && canShowSources) {
             val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)

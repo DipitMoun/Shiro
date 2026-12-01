@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.data.telegram.source
 
+import eu.kanade.tachiyomi.data.telegram.TelegramLog
 import eu.kanade.tachiyomi.animesource.model.AnimeFilter
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
 import eu.kanade.tachiyomi.animesource.model.AnimeRelation
@@ -11,6 +12,8 @@ import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.data.media.EpisodeMediaValidator
 import eu.kanade.tachiyomi.data.telegram.TelegramFileHeuristics
 import eu.kanade.tachiyomi.data.telegram.TelegramUrls
+import eu.kanade.tachiyomi.data.telegram.TelegramPreferences
+import eu.kanade.tachiyomi.data.telegram.index.TelegramMediaKind
 import eu.kanade.tachiyomi.data.telegram.index.TelegramChannelIndex
 import eu.kanade.tachiyomi.data.telegram.index.TelegramIndexStore
 import eu.kanade.tachiyomi.data.telegram.index.TelegramIndexedFile
@@ -47,6 +50,7 @@ class TelegramAnimeSource : AnimeHttpSource() {
     override val supportsLatest: Boolean = false
 
     private val store: TelegramIndexStore by injectLazy()
+    private val preferences: TelegramPreferences by injectLazy()
     private val savedStore: TelegramSavedWorkStore by injectLazy()
     private val overrides: TelegramWorkOverrideStore by injectLazy()
 
@@ -258,7 +262,12 @@ class TelegramAnimeSource : AnimeHttpSource() {
     // ------------------------------------------------------------------
 
     private fun channels(): List<TelegramChannelIndex> =
-        store.channels().filter { it.videoWorks.isNotEmpty() }
+        store.channels().filter {
+            // Seuls les canaux activés pour les animés : un canal désactivé ici
+            // (ou réservé aux mangas) ne doit jamais apparaître.
+            it.chatId in preferences.enabledChatsFor(TelegramMediaKind.VIDEO) &&
+                it.videoWorks.isNotEmpty()
+        }
 
     private fun buildEntries(channelId: Long?): List<AnimeEntry> {
         val entries = mutableListOf<AnimeEntry>()
@@ -285,6 +294,16 @@ class TelegramAnimeSource : AnimeHttpSource() {
             .filter { it.kind == TelegramSavedKind.VIDEO }
             .forEach { work -> entries += AnimeEntry(work.toSAnime(), work.lastDate) }
 
+        TelegramLog.i(
+            "source-anime",
+            "buildEntries channelId=$channelId canaux_retenus=${channels().map { it.chatId }} " +
+                "actifs_vidéo=${preferences.enabledChatsFor(TelegramMediaKind.VIDEO)} " +
+                "entrées=${entries.size} sans_couverture=${entries.count { it.anime.thumbnail_url.isNullOrBlank() }} " +
+                "(œuvres validées=${savedStore.snapshot().count { it.kind == TelegramSavedKind.VIDEO }})",
+        )
+        entries.filter { it.anime.thumbnail_url.isNullOrBlank() }.take(10).forEach {
+            TelegramLog.d("source-anime", "entrée SANS couverture: titre=${TelegramLog.clip(it.anime.title)} url=${it.anime.url}")
+        }
         return entries
     }
 

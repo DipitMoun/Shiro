@@ -17,6 +17,30 @@ Dernière release publiée : 0.22.0 (code 147), le 30/11/2026.
 
 ---
 
+## 0.22.6 (01/12/2026)
+
+### Quoi de neuf
+
+**Fiche d'un animé : musique**
+- L'icône « Suivi » est remplacée par une note de musique. Elle ouvre la liste des openings, endings et inserts de l'œuvre (source AnimeThemes), avec la pochette, le titre et l'artiste.
+- Lecteur plein écran façon Spotify (pochette, barre de progression, précédent / suivant), clip vidéo à voir, et lecture qui continue hors de l'app avec notification et commandes sur l'écran de verrouillage.
+
+**Telegram : reconnaissance et bibliothèque**
+- Une œuvre ajoutée à la bibliothèque **reste dans la catégorie que tu as choisie** après un redémarrage : l'app ne la remet plus dans « Telegram ».
+- **Animés et mangas sont séparés** : un canal désactivé dans une partie n'apparaît plus dans l'autre, et un canal sans aucun titre du bon type est masqué.
+- **Reconnaissance 100 % automatique** : AniList d'abord, puis Kitsu, TVmaze et Wikipédia en secours, avec un seuil strict pour éviter les mauvaises fiches. Plus de clé OMDb ni de choix de source à faire. « Relancer la reconnaissance » reste dans le menu d'une œuvre.
+- La reconnaissance tourne **après la synchro, en arrière-plan** : la synchro ne dépend plus des services de métadonnées et elle est plus rapide.
+- Les noms de fichiers illisibles (type « 5nfjur9 ») ne créent plus une œuvre chacun : ils sont regroupés dans « À trier ».
+- **Photo du canal** utilisée comme bannière de sa carte.
+- **Avancement de la synchro** visible : canal en cours, étape (lecture des messages, analyse, reconnaissance), nombre de messages lus et position dans la file.
+- Le bouton « Partager » du menu, qui ne faisait rien, a été retiré.
+- **Ouvrir une œuvre** (onglet Telegram ou canal) ouvre bien sa fiche : l'identifiant enregistré, parfois périmé après une restauration, est retrouvé par l'URL et la source Telegram, et la fiche est recréée si elle a disparu.
+- **Mangas** : les tomes écrits « T10 » ne créent plus une œuvre par tome, et les mentions « FIN », « END », « N&B » ou « TOUTES LES CHAINES » ne gênent plus la reconnaissance. Les identifiants (hexadécimaux ou numériques) sont regroupés dans « À trier ».
+- La reconnaissance respecte mieux les limites des services (AniList, Wikipédia) et ne s'interrompt plus en boucle.
+- Journal de diagnostic Telegram (`telegram-debug.log`) pour retrouver l'origine d'un problème de synchro ou de reconnaissance.
+
+---
+
 ## 0.22.0 (30/11/2026)
 
 ### Quoi de neuf

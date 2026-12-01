@@ -10,7 +10,8 @@ class TelegramSearchScopeTest {
         val selected = selectedTelegramChatIds(
             videoChats = setOf(1L, 2L),
             docChats = setOf(3L),
-            disabledChats = emptySet(),
+            disabledVideoChats = emptySet(),
+            disabledDocChats = emptySet(),
         )
 
         assertEquals(setOf(1L, 2L, 3L), selected)
@@ -21,7 +22,20 @@ class TelegramSearchScopeTest {
         val selected = selectedTelegramChatIds(
             videoChats = setOf(1L, 2L),
             docChats = setOf(3L),
-            disabledChats = setOf(2L, 3L),
+            disabledVideoChats = setOf(2L),
+            disabledDocChats = setOf(3L),
+        )
+
+        assertEquals(setOf(1L), selected)
+    }
+
+    @Test
+    fun `a channel disabled for anime stays active for manga`() {
+        val selected = selectedTelegramChatIds(
+            videoChats = setOf(1L),
+            docChats = setOf(1L),
+            disabledVideoChats = setOf(1L),
+            disabledDocChats = emptySet(),
         )
 
         assertEquals(setOf(1L), selected)
@@ -33,7 +47,7 @@ class TelegramSearchScopeTest {
         // que les modes Vidéo/Documents explicitement activés.
         assertEquals(
             emptySet<Long>(),
-            selectedTelegramChatIds(emptySet(), emptySet(), emptySet()),
+            selectedTelegramChatIds(emptySet(), emptySet(), emptySet(), emptySet()),
         )
     }
 }

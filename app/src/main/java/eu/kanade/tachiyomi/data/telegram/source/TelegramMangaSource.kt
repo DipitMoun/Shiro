@@ -1,6 +1,9 @@
 package eu.kanade.tachiyomi.data.telegram.source
 
+import eu.kanade.tachiyomi.data.telegram.TelegramLog
 import eu.kanade.tachiyomi.data.telegram.TelegramUrls
+import eu.kanade.tachiyomi.data.telegram.TelegramPreferences
+import eu.kanade.tachiyomi.data.telegram.index.TelegramMediaKind
 import eu.kanade.tachiyomi.data.telegram.index.TelegramChannelIndex
 import eu.kanade.tachiyomi.data.telegram.index.TelegramIndexStore
 import eu.kanade.tachiyomi.data.telegram.index.TelegramIndexedFile
@@ -39,6 +42,7 @@ class TelegramMangaSource : HttpSource() {
     override val supportsLatest: Boolean = false
 
     private val store: TelegramIndexStore by injectLazy()
+    private val preferences: TelegramPreferences by injectLazy()
     private val savedStore: TelegramSavedWorkStore by injectLazy()
 
     // ------------------------------------------------------------------
@@ -165,10 +169,18 @@ class TelegramMangaSource : HttpSource() {
     // ------------------------------------------------------------------
 
     private fun channels(): List<TelegramChannelIndex> =
-        store.channels().filter { it.documentWorks.isNotEmpty() }
+        store.channels().filter {
+            it.chatId in preferences.enabledChatsFor(TelegramMediaKind.DOCUMENT) &&
+                it.documentWorks.isNotEmpty()
+        }
 
     private fun buildEntries(channelId: Long?): List<MangaEntry> {
         val entries = mutableListOf<MangaEntry>()
+        TelegramLog.i(
+            "source-manga",
+            "buildEntries channelId=$channelId canaux_retenus=${channels().map { it.chatId }} " +
+                "actifs_document=${preferences.enabledChatsFor(TelegramMediaKind.DOCUMENT)}",
+        )
 
         for (channel in channels()) {
             if (channelId != null && channel.chatId != channelId) continue

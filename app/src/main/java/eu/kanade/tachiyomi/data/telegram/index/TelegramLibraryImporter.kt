@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.data.telegram.index
 
+import eu.kanade.tachiyomi.data.telegram.TelegramLog
 import eu.kanade.tachiyomi.data.collection.CollectionMetadataManager
 import eu.kanade.tachiyomi.data.collection.CollectionType
 import eu.kanade.tachiyomi.data.telegram.TelegramFileHeuristics
@@ -46,9 +47,17 @@ class TelegramLibraryImporter(
 
     private val metadataManager: CollectionMetadataManager by injectLazy()
 
+    /**
+     * Ajoute à la bibliothèque les œuvres d'un canal, pour un seul type à la
+     * fois. Une œuvre déjà en bibliothèque n'est jamais modifiée : ni ses
+     * catégories ni son favori ne sont réécrits. Une œuvre connue mais hors
+     * bibliothèque (ouverte depuis la source, ou retirée) est remise en
+     * favori dans « Telegram », puisque l'utilisateur demande l'import.
+     */
     suspend fun importChannel(
         chatId: Long,
         includeUnknown: Boolean = true,
+        includeVideo: Boolean = true,
         includeDocuments: Boolean = true,
     ): TelegramImportResult {
         val channel = store.channel(chatId)
@@ -57,13 +66,28 @@ class TelegramLibraryImporter(
         // Toutes les œuvres Telegram vont dans une seule collection « Telegram ».
         val categoryName = TELEGRAM_CATEGORY
 
-        val animeWorks = channel.videoWorks
-        val mangaWorks = if (includeDocuments) channel.documentWorks else emptyList()
+        val animeWorks = if (includeVideo) {
+            channel.videoWorks.filterNot { TelegramFileHeuristics.isGenericTitle(it.displayTitle) }
+        } else {
+            emptyList()
+        }
+        val mangaWorks = if (includeDocuments) {
+            channel.documentWorks.filterNot { TelegramFileHeuristics.isGenericTitle(it.displayTitle) }
+        } else {
+            emptyList()
+        }
 
         val resolvedAnime = animeWorks.filterNot { it.isUnresolved }
         val resolvedManga = mangaWorks.filterNot { it.isUnresolved }
         val unknownAnime = includeUnknown && animeWorks.any { it.isUnresolved }
         val unknownManga = includeUnknown && mangaWorks.any { it.isUnresolved }
+        TelegramLog.i(
+            "import",
+            "DÉBUT chatId=$chatId includeUnknown=$includeUnknown includeVideo=$includeVideo includeDocuments=$includeDocuments " +
+                "vidéo: total=${channel.videoWorks.size} retenues=${animeWorks.size} reconnues=${resolvedAnime.size} " +
+                "document: total=${channel.documentWorks.size} retenues=${mangaWorks.size} reconnues=${resolvedManga.size} " +
+                "écartées_génériques=${channel.videoWorks.size + channel.documentWorks.size - animeWorks.size - mangaWorks.size}",
+        )
 
         var importedAnime = 0
         var importedManga = 0
@@ -75,9 +99,13 @@ class TelegramLibraryImporter(
                 val url = TelegramUrls.aggregatedWork(work.aggregationKey())
                 val existing = animeRepository.getAnimeByUrlAndSourceId(url, TelegramAnimeSource.ID)
                 if (existing != null) {
-                    animeRepository.updateAnime(AnimeUpdate(id = existing.id, favorite = true))
-                    animeRepository.setAnimeCategories(existing.id, listOf(categoryId))
-                    skipped++
+                    if (existing.favorite) {
+                        skipped++
+                    } else {
+                        animeRepository.updateAnime(AnimeUpdate(id = existing.id, favorite = true))
+                        animeRepository.setAnimeCategories(existing.id, listOf(categoryId))
+                        importedAnime++
+                    }
                     return@forEach
                 }
                 val inserted = animeRepository.insertAnime(work.toAnime(url))
@@ -90,16 +118,21 @@ class TelegramLibraryImporter(
             }
 
             if (unknownAnime) {
-                val unknownCategoryId = ensureAnimeCategory(categoryName)
                 val url = TelegramUrls.work(chatId, UNKNOWN_SLUG, null)
                 val existing = animeRepository.getAnimeByUrlAndSourceId(url, TelegramAnimeSource.ID)
                 if (existing != null) {
-                    animeRepository.setAnimeCategories(existing.id, listOf(unknownCategoryId))
+                    if (existing.favorite) {
+                        skipped++
+                    } else {
+                        animeRepository.updateAnime(AnimeUpdate(id = existing.id, favorite = true))
+                        animeRepository.setAnimeCategories(existing.id, listOf(categoryId))
+                        importedAnime++
+                    }
                 } else {
                     val synthetic = unknownAnimeWork(channel)
                     val inserted = animeRepository.insertAnime(synthetic.toAnime(url))
                     if (inserted != null) {
-                        animeRepository.setAnimeCategories(inserted, listOf(unknownCategoryId))
+                        animeRepository.setAnimeCategories(inserted, listOf(categoryId))
                         importedAnime++
                     }
                 }
@@ -110,10 +143,15 @@ class TelegramLibraryImporter(
             val categoryId = ensureMangaCategory(categoryName)
             resolvedManga.forEach { work ->
                 val url = work.toMangaUrl()
-                if (mangaRepository.getMangaByUrlAndSourceId(url, TelegramMangaSource.ID) != null) {
-                    mangaRepository.getMangaByUrlAndSourceId(url, TelegramMangaSource.ID)
-                        ?.let { mangaRepository.setMangaCategories(it.id, listOf(categoryId)) }
-                    skipped++
+                val existing = mangaRepository.getMangaByUrlAndSourceId(url, TelegramMangaSource.ID)
+                if (existing != null) {
+                    if (existing.favorite) {
+                        skipped++
+                    } else {
+                        mangaRepository.updateManga(MangaUpdate(id = existing.id, favorite = true))
+                        mangaRepository.setMangaCategories(existing.id, listOf(categoryId))
+                        importedManga++
+                    }
                     return@forEach
                 }
                 val inserted = mangaRepository.insertManga(work.toManga(url))
@@ -126,22 +164,32 @@ class TelegramLibraryImporter(
             }
 
             if (unknownManga) {
-                val unknownCategoryId = ensureMangaCategory(categoryName)
                 val url = TelegramUrls.manga(chatId, UNKNOWN_SLUG)
                 val existing = mangaRepository.getMangaByUrlAndSourceId(url, TelegramMangaSource.ID)
                 if (existing != null) {
-                    mangaRepository.setMangaCategories(existing.id, listOf(unknownCategoryId))
+                    if (existing.favorite) {
+                        skipped++
+                    } else {
+                        mangaRepository.updateManga(MangaUpdate(id = existing.id, favorite = true))
+                        mangaRepository.setMangaCategories(existing.id, listOf(categoryId))
+                        importedManga++
+                    }
                 } else {
                     val synthetic = unknownMangaWork(channel)
                     val inserted = mangaRepository.insertManga(synthetic.toManga(url))
                     if (inserted != null) {
-                        mangaRepository.setMangaCategories(inserted, listOf(unknownCategoryId))
+                        mangaRepository.setMangaCategories(inserted, listOf(categoryId))
                         importedManga++
                     }
                 }
             }
         }
 
+        TelegramLog.i(
+            "import",
+            "FIN chatId=$chatId anime_importés=$importedAnime manga_importés=$importedManga " +
+                "déjà_en_bibliothèque_ou_ignorés=$skipped catégorie=$categoryName",
+        )
         return TelegramImportResult(
             categoryName = categoryName,
             importedAnime = importedAnime,
@@ -280,6 +328,19 @@ class TelegramLibraryImporter(
      * Elle reste hors bibliothèque (`favorite = false`) tant que l'utilisateur
      * ne l'ajoute pas explicitement.
      */
+    /** Décrit la fiche désignée par un identifiant (source, URL, titre), pour le journal. */
+    suspend fun describeEntry(isManga: Boolean, id: Long): String {
+        return if (isManga) {
+            val m = mangaRepository.getMangaById(id)
+            val telegram = m.source == TelegramMangaSource.ID
+            "manga source=${m.source} (telegram=$telegram) url=${m.url} titre=${TelegramLog.clip(m.title)} favori=${m.favorite}"
+        } else {
+            val a = animeRepository.getAnimeById(id)
+            val telegram = a.source == TelegramAnimeSource.ID
+            "anime source=${a.source} (telegram=$telegram) url=${a.url} titre=${TelegramLog.clip(a.title)} favori=${a.favorite}"
+        }
+    }
+
     suspend fun ensureMangaWork(
         chatId: Long,
         slug: String,
@@ -375,7 +436,6 @@ class TelegramLibraryImporter(
                     initialized = if (resetInitialized) false else null,
                     lastUpdate = if (resetInitialized) now else null,
                     nextUpdate = if (resetInitialized) now else null,
-                    favorite = true,
                 ),
             )
             return
@@ -397,7 +457,6 @@ class TelegramLibraryImporter(
                 initialized = if (resetInitialized) false else null,
                 lastUpdate = if (resetInitialized) now else null,
                 nextUpdate = if (resetInitialized) now else null,
-                favorite = true,
             ),
         )
     }
@@ -424,17 +483,42 @@ class TelegramLibraryImporter(
     // Collections
     // ------------------------------------------------------------------
 
-    /** Rassemble toutes les entrées Telegram existantes dans « Telegram ». */
+    /**
+     * Range dans « Telegram » les entrées Telegram qui n'ont encore AUCUNE
+     * catégorie. Une entrée déjà classée par l'utilisateur n'est jamais
+     * touchée. À n'appeler qu'une fois (drapeau côté appelant).
+     */
     suspend fun migrateToTelegramCategory() {
-        val animeCategoryId = ensureAnimeCategory(TELEGRAM_CATEGORY)
-        animeRepository.getAnimeFavoritesBySourceId(TelegramAnimeSource.ID)
-            .first()
-            .forEach { animeRepository.setAnimeCategories(it.id, listOf(animeCategoryId)) }
+        val animeFavorites = animeRepository.getAnimeFavoritesBySourceId(TelegramAnimeSource.ID).first()
+        val mangaFavorites = mangaRepository.getMangaFavoritesBySourceId(TelegramMangaSource.ID).first()
+        var animeMoved = 0
+        var mangaMoved = 0
 
-        val mangaCategoryId = ensureMangaCategory(TELEGRAM_CATEGORY)
-        mangaRepository.getMangaFavoritesBySourceId(TelegramMangaSource.ID)
-            .first()
-            .forEach { mangaRepository.setMangaCategories(it.id, listOf(mangaCategoryId)) }
+        if (animeFavorites.isNotEmpty()) {
+            val animeCategoryId = ensureAnimeCategory(TELEGRAM_CATEGORY)
+            animeFavorites
+                .filter { getAnimeCategories.await(it.id).isEmpty() }
+                .forEach {
+                    animeMoved++
+                    TelegramLog.d("categories", "anime id=${it.id} ${TelegramLog.clip(it.title)} sans catégorie → rangé dans Telegram")
+                    animeRepository.setAnimeCategories(it.id, listOf(animeCategoryId))
+                }
+        }
+        if (mangaFavorites.isNotEmpty()) {
+            val mangaCategoryId = ensureMangaCategory(TELEGRAM_CATEGORY)
+            mangaFavorites
+                .filter { getMangaCategories.await(it.id).isEmpty() }
+                .forEach {
+                    mangaMoved++
+                    TelegramLog.d("categories", "manga id=${it.id} ${TelegramLog.clip(it.title)} sans catégorie → rangé dans Telegram")
+                    mangaRepository.setMangaCategories(it.id, listOf(mangaCategoryId))
+                }
+        }
+        TelegramLog.i(
+            "categories",
+            "migration: favoris anime=${animeFavorites.size} (rangés=$animeMoved, déjà classés=${animeFavorites.size - animeMoved}) " +
+                "manga=${mangaFavorites.size} (rangés=$mangaMoved, déjà classés=${mangaFavorites.size - mangaMoved})",
+        )
     }
 
     /** Retire les entrées dont le titre est un nom d'export (`VID_...`, `YouCut_...`). */
@@ -442,12 +526,18 @@ class TelegramLibraryImporter(
         animeRepository.getAnimeFavoritesBySourceId(TelegramAnimeSource.ID)
             .first()
             .filter { TelegramFileHeuristics.isGenericTitle(it.title) }
-            .forEach { animeRepository.updateAnime(AnimeUpdate(id = it.id, favorite = false)) }
+            .forEach {
+                TelegramLog.w("categories", "RETRAIT de la bibliothèque (titre jugé générique) anime id=${it.id} ${TelegramLog.clip(it.title)}")
+                animeRepository.updateAnime(AnimeUpdate(id = it.id, favorite = false))
+            }
 
         mangaRepository.getMangaFavoritesBySourceId(TelegramMangaSource.ID)
             .first()
             .filter { TelegramFileHeuristics.isGenericTitle(it.title) }
-            .forEach { mangaRepository.updateManga(MangaUpdate(id = it.id, favorite = false)) }
+            .forEach {
+                TelegramLog.w("categories", "RETRAIT de la bibliothèque (titre jugé générique) manga id=${it.id} ${TelegramLog.clip(it.title)}")
+                mangaRepository.updateManga(MangaUpdate(id = it.id, favorite = false))
+            }
     }
 
     /**
@@ -613,8 +703,13 @@ class TelegramLibraryImporter(
     }
 }
 
+/**
+ * Une œuvre est non reconnue tant qu'aucun fournisseur ne lui a donné de fiche.
+ * Une recherche en échec (réseau, service indisponible) compte comme non
+ * reconnue : elle est retentée, elle ne passe plus pour une œuvre reconnue.
+ */
 val TelegramWorkEntry.isUnresolved: Boolean
-    get() = anilistId == null && matchScore >= 0.0
+    get() = anilistId == null && providerId == null
 
 data class TelegramImportResult(
     val categoryName: String,
