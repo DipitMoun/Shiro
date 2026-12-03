@@ -1,5 +1,7 @@
 package eu.kanade.presentation.entries.anime.components
 
+import eu.kanade.presentation.entries.components.EntryActionButton
+import eu.kanade.presentation.entries.components.EntryActionRow
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -199,7 +201,10 @@ fun AnimeActionRow(
         }
     }
 
-    Row(modifier = modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp)) {
+    EntryActionRow(
+        count = 2 + listOfNotNull(onMusicClicked, onChatClicked, onSourcesClicked, onWebViewClicked).size,
+        modifier = modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp),
+    ) {
         AnimeActionButton(
             title = if (favorite) {
                 stringResource(MR.strings.in_library)
@@ -749,33 +754,12 @@ private fun RowScope.AnimeActionButton(
     onLongClick: (() -> Unit)? = null,
     loading: Boolean = false,
 ) {
-    TextButton(
+    EntryActionButton(
+        title = title,
+        icon = icon,
+        color = color,
         onClick = onClick,
-        modifier = Modifier.weight(1f),
         onLongClick = onLongClick,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            if (loading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(20.dp),
-                    strokeWidth = 2.dp,
-                    color = color,
-                )
-            } else {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = color,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = title,
-                color = color,
-                fontSize = 12.sp,
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
+        loading = loading,
+    )
 }

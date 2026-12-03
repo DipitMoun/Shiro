@@ -214,18 +214,6 @@ fun AnimeMusicSheet(model: AnimeMusicScreenModel, onDismiss: () -> Unit) {
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         Box(Modifier.fillMaxWidth().height(620.dp)) {
-            AnimatedContent(
-                targetState = expanded && player.track != null,
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
-                label = "music",
-            ) { nowPlaying ->
-                if (nowPlaying) {
-                    NowPlaying(
-                        player = player,
-                        onCollapse = { expanded = false },
-                        onWatch = { video = it },
-                    )
-                } else {
                     Column(Modifier.fillMaxSize()) {
                         Header(state, onChange = model::startPicking)
                         Box(Modifier.weight(1f)) {
@@ -243,9 +231,11 @@ fun AnimeMusicSheet(model: AnimeMusicScreenModel, onDismiss: () -> Unit) {
                         }
                         player.track?.let { MiniPlayer(player, onOpen = { expanded = true }) }
                     }
-                }
-            }
         }
+    }
+
+    if (expanded && player.track != null) {
+        NowPlayingDialog(player = player, onCollapse = { expanded = false }, onWatch = { video = it })
     }
 
     video?.let { track ->
@@ -440,100 +430,6 @@ private fun MiniPlayer(player: MusicPlayer.State, onOpen: () -> Unit) {
                     }
                 }
                 IconButton(onClick = MusicPlayer::stop) { Icon(Icons.Outlined.Close, contentDescription = "Arrêter") }
-            }
-        }
-    }
-}
-
-@Composable
-private fun NowPlaying(player: MusicPlayer.State, onCollapse: () -> Unit, onWatch: (MusicTrack) -> Unit) {
-    val track = player.track ?: return
-    var dragging by remember { mutableStateOf(false) }
-    var dragValue by remember { mutableFloatStateOf(0f) }
-    val total = player.durationMs.coerceAtLeast(1)
-    val shown = if (dragging) dragValue else player.positionMs.toFloat()
-
-    Column(
-        Modifier.fillMaxSize().padding(horizontal = 28.dp).navigationBarsPadding(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onCollapse) { Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "Réduire") }
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Lecture en cours", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(track.animeTitle, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Spacer(Modifier.width(48.dp))
-        }
-        Spacer(Modifier.height(8.dp))
-        Cover(
-            track.coverUrl,
-            Modifier.fillMaxWidth(0.62f).aspectRatio(1f).shadow(18.dp, RoundedCornerShape(20.dp)),
-            RoundedCornerShape(20.dp),
-        )
-        Spacer(Modifier.height(22.dp))
-        Column(Modifier.fillMaxWidth()) {
-            Text(track.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(
-                listOfNotNull(track.artist, track.slug).joinToString(" · "),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Spacer(Modifier.height(10.dp))
-        Slider(
-            value = shown.coerceIn(0f, total.toFloat()),
-            onValueChange = {
-                dragging = true
-                dragValue = it
-            },
-            onValueChangeFinished = {
-                MusicPlayer.seekTo(dragValue.toInt())
-                dragging = false
-            },
-            valueRange = 0f..total.toFloat(),
-            enabled = !player.preparing && !player.failed,
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(clock(shown.toInt()), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(clock(player.durationMs), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Spacer(Modifier.height(6.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            IconButton(onClick = MusicPlayer::previous, modifier = Modifier.size(52.dp)) {
-                Icon(Icons.Outlined.SkipPrevious, contentDescription = "Précédent", modifier = Modifier.size(32.dp))
-            }
-            Box(
-                Modifier.size(68.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).clickable(onClick = MusicPlayer::toggle),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (player.preparing) {
-                    CircularProgressIndicator(Modifier.size(30.dp), strokeWidth = 3.dp, color = MaterialTheme.colorScheme.onPrimary)
-                } else {
-                    Icon(
-                        if (player.playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                        contentDescription = if (player.playing) "Pause" else "Lecture",
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(38.dp),
-                    )
-                }
-            }
-            IconButton(onClick = MusicPlayer::next, enabled = player.hasNext, modifier = Modifier.size(52.dp)) {
-                Icon(Icons.Outlined.SkipNext, contentDescription = "Suivant", modifier = Modifier.size(32.dp))
-            }
-        }
-        if (player.failed) {
-            Spacer(Modifier.height(8.dp))
-            Text("Lecture impossible pour ce titre.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-        }
-        Spacer(Modifier.height(12.dp))
-        if (track.videoUrl != null) {
-            OutlinedButton(onClick = { onWatch(track) }) {
-                Icon(Icons.Outlined.Videocam, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Voir le clip")
             }
         }
     }

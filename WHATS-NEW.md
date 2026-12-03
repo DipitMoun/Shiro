@@ -13,7 +13,21 @@ Dernière release publiée : 0.22.0 (code 147), le 30/11/2026.
 
 ## Prochaine version (en préparation)
 
-(rien pour l'instant)
+### Quoi de neuf
+
+**Lecteur de musique**
+- Nouvel écran plein écran pour la musique en cours : grande pochette, titre et artiste, barre de progression fine, gros bouton lecture. Les couleurs viennent de la pochette.
+- Les paroles : en descendant, un aperçu des paroles, puis « Afficher les paroles » pour tout lire. Quand elles sont synchronisées, la ligne chantée s'allume, s'affiche aussi sous la pochette, et toucher une ligne y amène la musique. Les paroles viennent de LRCLIB ; seuls le titre et l'artiste de la chanson sont envoyés.
+- Une version TV d'un opening (1 min 30) n'a souvent que les paroles de la version complète : elles s'affichent alors sans synchronisation, plutôt que décalées.
+
+**Regarder ou télécharger un épisode**
+- La fenêtre qui s'ouvre sur un épisode est refaite : la version choisie (lecteur, qualité, taille), puis deux gros boutons « Regarder » et « Télécharger », et en dessous les autres options (autre appli, copier le lien).
+- Plus rapide : une version est choisie dès que les premiers lecteurs répondent, au lieu d'attendre le plus lent. Un lecteur qui ne répond pas en 20 secondes est marqué indisponible, et se retente d'un toucher.
+- La liste des versions est plus lisible : la qualité en étiquette, le nom du vrai lecteur (« VidMoly ») au lieu du titre brut, les lecteurs qui marchent en premier.
+
+### Corrigé
+- Fiches d'animé et de manga : avec beaucoup de boutons sous la couverture (bibliothèque, musique, chat, sources, web), les libellés étaient coupés lettre par lettre (« bibliot hèque »). Chaque bouton garde maintenant la place d'écrire son nom sur deux lignes, et la rangée défile sur le côté quand ils ne tiennent pas tous.
+- Social : l'erreur de connexion au serveur s'affichait en gros bloc rouge par-dessus le titre et les onglets. C'est maintenant une bande discrète sous les onglets, et Shiro réessaie tout seul jusqu'au retour du réseau.
 
 ---
 

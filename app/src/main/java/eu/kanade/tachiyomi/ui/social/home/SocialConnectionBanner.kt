@@ -6,12 +6,19 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.LinkOff
+import androidx.compose.material3.Icon
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -40,8 +47,8 @@ internal fun connectionNotice(health: SessionHealth): ConnectionNotice? = when (
         canReconnect = true,
     )
     is SessionHealth.Unreachable -> ConnectionNotice(
-        title = "Serveur injoignable",
-        text = "Vérifie ta connexion internet, puis réessaie. Ton compte n'a rien.",
+        title = "Pas de connexion au serveur",
+        text = "Vérifie ton réseau. Shiro réessaie tout seul, ta session reste ouverte.",
         canRetry = true,
         canReconnect = false,
     )
@@ -53,38 +60,54 @@ internal fun connectionNotice(health: SessionHealth): ConnectionNotice? = when (
     )
 }
 
+/**
+ * A thin strip pinned under the tabs: what is wrong in one line, what to do as a text button.
+ * Only a refused session is shown in the error colour; a network problem fixes itself.
+ */
 @Composable
 internal fun SocialConnectionBanner(
     notice: ConnectionNotice,
     onRetry: () -> Unit,
     onReconnect: () -> Unit,
 ) {
+    val serious = notice.canReconnect && !notice.canRetry
+    val iconTint = if (serious) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.errorContainer,
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                text = notice.title,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onErrorContainer,
-            )
-            Text(
-                text = notice.text,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onErrorContainer,
-                maxLines = 4,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
-                if (notice.canReconnect) {
-                    Button(onClick = onReconnect) { Text("Se reconnecter") }
+        Column(Modifier.padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 6.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                Icon(
+                    imageVector = if (notice.canReconnect) Icons.Outlined.LinkOff else Icons.Outlined.CloudOff,
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.padding(top = 2.dp).size(20.dp),
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text(text = notice.title, style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        text = notice.text,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
                 if (notice.canRetry) {
-                    OutlinedButton(onClick = onRetry) { Text("Réessayer") }
+                    TextButton(onClick = onRetry) { Text("Réessayer") }
+                }
+                if (notice.canReconnect) {
+                    TextButton(onClick = onReconnect) { Text("Se reconnecter") }
                 }
             }
         }

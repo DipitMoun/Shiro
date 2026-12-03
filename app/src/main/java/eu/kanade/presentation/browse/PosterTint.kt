@@ -41,7 +41,7 @@ fun ReportPosterTint(posters: List<String?>, pagerState: PagerState, onTint: (Co
     }
 }
 
-private suspend fun posterTint(context: Context, url: String, dark: Boolean): Color? = withContext(Dispatchers.IO) {
+suspend fun posterTint(context: Context, url: String, dark: Boolean): Color? = withContext(Dispatchers.IO) {
     runCatching {
         val request = ImageRequest.Builder(context)
             .data(url)
