@@ -17,6 +17,7 @@
 
 package eu.kanade.tachiyomi.ui.player.controls
 
+import eu.kanade.tachiyomi.util.system.toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -126,6 +127,13 @@ fun PlayerControls(
 
     val customButtons by viewModel.customButtons.collectAsState()
     val customButton by viewModel.primaryButton.collectAsState()
+
+    // Quick share of the current moment in the work's thread, only with a social account.
+    val quickMoments = remember { eu.kanade.tachiyomi.ui.social.QuickMomentSender() }
+    var socialAvailable by remember { mutableStateOf(quickMoments.available()) }
+    LaunchedEffect(Unit) { socialAvailable = quickMoments.prepare() }
+    var momentShare by remember { mutableStateOf<QuickMomentTarget?>(null) }
+    val playerContext = LocalContext.current
 
     val chapters = remember(indexedChapters) {
         indexedChapters.map { it.toSegment() }.toImmutableList()
@@ -473,6 +481,25 @@ fun PlayerControls(
                         isEpisodeOnline = isEpisodeOnline,
                         onMoreClick = { viewModel.showSheet(Sheets.More) },
                         onMoreLongClick = { viewModel.showPanel(Panels.VideoFilters) },
+                        onShareMomentClick = if (socialAvailable) {
+                            {
+                                val anime = viewModel.currentAnime.value
+                                val episode = viewModel.currentEpisode.value
+                                if (anime != null && episode != null) {
+                                    val resume = !viewModel.paused.value
+                                    viewModel.pause()
+                                    val chatEpisode = eu.kanade.tachiyomi.ui.social.SocialWorkContexts.episodeOf(episode)
+                                    momentShare = QuickMomentTarget(
+                                        context = eu.kanade.tachiyomi.ui.social.SocialWorkContexts.forAnime(anime, listOf(chatEpisode)),
+                                        episode = chatEpisode,
+                                        position = (viewModel.pos.value * 1000).toLong(),
+                                        resume = resume,
+                                    )
+                                }
+                            }
+                        } else {
+                            null
+                        },
                     )
                 }
                 // Bottom right controls
@@ -587,6 +614,21 @@ fun PlayerControls(
         val showFailedHosters by playerPreferences.showFailedHosters().collectAsState()
         val emptyHosters by playerPreferences.showEmptyHosters().collectAsState()
 
+        momentShare?.let { target ->
+            val close = {
+                momentShare = null
+                if (target.resume) viewModel.unpause()
+            }
+            eu.kanade.tachiyomi.ui.social.QuickMomentSheet(
+                workTitle = target.context.title,
+                onSend = { note -> quickMoments.send(target.context, target.episode, target.position, note) },
+                onSent = {
+                    close()
+                    playerContext.toast("Moment partagé dans ton fil")
+                },
+                onDismiss = close,
+            )
+        }
         PlayerSheets(
             sheetShown = sheetShown,
             subtitles = subtitles.toImmutableList(),
@@ -679,4 +721,14 @@ fun <T> playerControlsExitAnimationSpec(): FiniteAnimationSpec<T> = tween(
 fun <T> playerControlsEnterAnimationSpec(): FiniteAnimationSpec<T> = tween(
     durationMillis = 100,
     easing = LinearOutSlowInEasing,
+)
+
+/** The moment being shared: captured when the button is touched, never shown to the user. */
+private data class QuickMomentTarget(
+    val context: eu.kanade.tachiyomi.ui.social.SocialChatContext,
+    val episode: eu.kanade.tachiyomi.ui.social.SocialChatEpisode,
+    /** Timecode in ms for an episode, page number for a chapter. */
+    val position: Long,
+    /** Whether the video was playing and must start again afterwards. */
+    val resume: Boolean,
 )

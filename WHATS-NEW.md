@@ -13,7 +13,16 @@ Dernière release publiée : 0.22.0 (code 147), le 30/11/2026.
 
 ## Prochaine version (en préparation)
 
+(rien pour l'instant)
+
+---
+
+## 0.23.0 (03/12/2026)
+
 ### Quoi de neuf
+
+**Partager un moment sans quitter la lecture**
+- Un nouveau bouton dans le lecteur vidéo et dans la liseuse : touche-le, choisis une réaction ou écris un mot, envoie. Le moment (épisode et minute, ou chapitre et page) part dans ton fil de l'œuvre, créé s'il n'existe pas encore, et tes amis le voient comme une carte de moment qui y amène. La vidéo se met en pause le temps d'écrire et reprend après.
 
 **Lecteur de musique**
 - Nouvel écran plein écran pour la musique en cours : grande pochette, titre et artiste, barre de progression fine, gros bouton lecture. Les couleurs viennent de la pochette.

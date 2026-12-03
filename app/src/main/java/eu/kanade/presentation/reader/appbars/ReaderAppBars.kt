@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AddComment
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +49,8 @@ fun ReaderAppBars(
     onOpenInWebView: (() -> Unit)?,
     onOpenInBrowser: (() -> Unit)?,
     onShare: (() -> Unit)?,
+    /** Shares the current page in the work's thread; null without a social account. */
+    onShareMoment: (() -> Unit)? = null,
 
     viewer: Viewer?,
     onNextChapter: () -> Unit,
@@ -103,6 +106,15 @@ fun ReaderAppBars(
                     AppBarActions(
                         actions = persistentListOf<AppBar.AppBarAction>().builder()
                             .apply {
+                                onShareMoment?.let {
+                                    add(
+                                        AppBar.Action(
+                                            title = "Partager ce moment",
+                                            icon = Icons.Outlined.AddComment,
+                                            onClick = it,
+                                        ),
+                                    )
+                                }
                                 add(
                                     AppBar.Action(
                                         title = stringResource(

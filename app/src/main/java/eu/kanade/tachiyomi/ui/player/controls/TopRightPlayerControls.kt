@@ -26,7 +26,7 @@ import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Subtitles
-import androidx.compose.material.icons.outlined.PeopleAlt
+import androidx.compose.material.icons.outlined.AddComment
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -58,6 +58,9 @@ fun TopRightPlayerControls(
     onMoreClick: () -> Unit,
     onMoreLongClick: () -> Unit,
 
+    // social: share the current moment in the work's thread (null when no social account)
+    onShareMomentClick: (() -> Unit)? = null,
+
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -72,6 +75,14 @@ fun TopRightPlayerControls(
                 .padding(vertical = MaterialTheme.padding.medium, horizontal = MaterialTheme.padding.mediumSmall)
                 .size(width = 48.dp, height = 24.dp),
         )
+        if (onShareMomentClick != null) {
+            ControlsButton(
+                icon = Icons.Outlined.AddComment,
+                onClick = onShareMomentClick,
+                onLongClick = onShareMomentClick,
+                horizontalSpacing = MaterialTheme.padding.mediumSmall,
+            )
+        }
         ControlsButton(
             icon = Icons.Default.Subtitles,
             onClick = onSubtitlesClick,

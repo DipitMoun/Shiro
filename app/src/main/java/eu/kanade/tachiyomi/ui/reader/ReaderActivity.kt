@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import androidx.core.content.getSystemService
@@ -369,6 +370,12 @@ class ReaderActivity : BaseActivity() {
 
             val isHttpSource = viewModel.getSource() is HttpSource
             val isFullscreen by readerPreferences.fullscreen().collectAsState()
+
+            // Quick share of the current page in the work's thread, only with a social account.
+            val quickMoments = remember { eu.kanade.tachiyomi.ui.social.QuickMomentSender() }
+            var socialAvailable by remember { androidx.compose.runtime.mutableStateOf(quickMoments.available()) }
+            androidx.compose.runtime.LaunchedEffect(Unit) { socialAvailable = quickMoments.prepare() }
+            var momentShare by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<Int?>(null) }
             val flashOnPageChange by readerPreferences.flashOnPageChange().collectAsState()
 
             val colorOverlayEnabled by readerPreferences.colorFilter().collectAsState()
@@ -402,6 +409,9 @@ class ReaderActivity : BaseActivity() {
                 onOpenInWebView = ::openChapterInWebView.takeIf { isHttpSource },
                 onOpenInBrowser = ::openChapterInBrowser.takeIf { isHttpSource },
                 onShare = ::shareChapter.takeIf { isHttpSource },
+                onShareMoment = {
+                    if (state.manga != null && state.currentChapter != null) momentShare = state.currentPage.coerceAtLeast(1)
+                }.takeIf { socialAvailable },
 
                 viewer = state.viewer,
 
@@ -432,6 +442,23 @@ class ReaderActivity : BaseActivity() {
                 },
                 onClickSettings = viewModel::openSettingsDialog,
             )
+
+            val sharedPage = momentShare
+            val manga = state.manga
+            val chapter = state.currentChapter?.chapter
+            if (sharedPage != null && manga != null && chapter != null) {
+                val chatChapter = eu.kanade.tachiyomi.ui.social.SocialWorkContexts.chapterOf(chapter)
+                val chatContext = eu.kanade.tachiyomi.ui.social.SocialWorkContexts.forManga(manga, listOf(chatChapter))
+                eu.kanade.tachiyomi.ui.social.QuickMomentSheet(
+                    workTitle = manga.title,
+                    onSend = { note -> quickMoments.send(chatContext, chatChapter, sharedPage.toLong(), note) },
+                    onSent = {
+                        momentShare = null
+                        toast("Moment partagé dans ton fil")
+                    },
+                    onDismiss = { momentShare = null },
+                )
+            }
 
             if (flashOnPageChange) {
                 DisplayRefreshHost(
