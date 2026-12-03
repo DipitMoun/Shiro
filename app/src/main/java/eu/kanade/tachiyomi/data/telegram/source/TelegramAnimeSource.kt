@@ -452,7 +452,7 @@ class TelegramAnimeSource : AnimeHttpSource() {
             channel.videoFiles.filter { it.workId in unresolvedIds }
         } else {
             val id = workId(chatId, slug, season)
-            channel.videoFiles.filter { it.workId == id }
+            channel.videoFiles.filter { it.workId == id && !it.duplicate }
         }
         return files.filterNot {
             TelegramFileHeuristics.isUnsupportedFile(it.fileName, it.mimeType) ||

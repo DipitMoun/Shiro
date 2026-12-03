@@ -60,6 +60,8 @@ object Notifications {
      */
     const val CHANNEL_TELEGRAM_SYNC = "telegram_sync_channel"
     const val ID_TELEGRAM_SYNC = -1001
+    const val ID_TELEGRAM_SYNC_PROGRESS = -1002
+    const val ID_TELEGRAM_PROBE = -1003
 
     /**
      * Notification channel and ids used by the backup/restore system.

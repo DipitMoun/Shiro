@@ -6,6 +6,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.telegram.TelegramChannelDetailScreen
@@ -19,14 +20,24 @@ import kotlinx.coroutines.withContext
 /**
  * Détail d'un canal : œuvres détectées, œuvre forcée, import, suppression.
  */
-class TelegramChannelScreen(
-    private val model: TelegramScreenModel,
+class TelegramChannelScreen private constructor(
+    /**
+     * Le modèle de l'écran parent, partagé tant que l'appli vit. Android sauvegarde les écrans quand
+     * l'appli passe en arrière-plan, et ce modèle ne se sauvegarde pas : il est donc transitoire, et
+     * recréé (même type d'écran) si l'écran est restauré après la mort du processus.
+     */
+    @Transient private val sharedModel: TelegramScreenModel?,
+    private val kind: TelegramMediaKind,
     private val chatId: Long,
-    private val unresolvedOnly: Boolean = false,
+    private val unresolvedOnly: Boolean,
 ) : Screen() {
+
+    constructor(model: TelegramScreenModel, chatId: Long, unresolvedOnly: Boolean = false) :
+        this(model, model.entryKind, chatId, unresolvedOnly)
 
     @Composable
     override fun Content() {
+        val model = sharedModel ?: rememberScreenModel { TelegramScreenModel(kind) }
         val navigator = LocalNavigator.currentOrThrow
         val state by model.state.collectAsState()
 
@@ -94,6 +105,7 @@ class TelegramChannelScreen(
                 }
             },
             onRecognizeWork = { work -> model.recognizeWork(work) },
+            onUpdateWork = { work -> model.updateWork(work) },
             onRenameWork = { work, title -> model.renameWork(work, title) },
             onMergeWork = { source, target -> model.mergeWorks(source, target) },
             onSeparateWork = { work -> model.unmergeWork(work) },

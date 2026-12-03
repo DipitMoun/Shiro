@@ -17,6 +17,29 @@ enum class TelegramMediaKind {
  * de façon synchrone, sans réseau. La synchronisation incrémentale ne réécrit
  * que ce document.
  */
+/** Un message d'annonce : [text] est le texte ou la légende de l'image, tronqué. */
+@Serializable
+data class TelegramContextEntry(
+    val messageId: Long,
+    val text: String,
+    val threadId: Long = 0L,
+    /** Image (annonce possible) ; une image sans légende compte aussi (annonce muette). */
+    val image: Boolean = false,
+    val albumId: Long = 0L,
+    /** Secondes depuis 1970. */
+    val date: Long = 0L,
+    /** Lecture de la légende par l'IA : null = pas encore lue (les règles servent). */
+    val ai: TelegramAnnouncementAi? = null,
+)
+
+/** Ce que l'IA a lu dans une légende d'image. */
+@Serializable
+data class TelegramAnnouncementAi(
+    val announces: Boolean,
+    val title: String = "",
+    val aliases: List<String> = emptyList(),
+)
+
 @Serializable
 data class TelegramChannelIndex(
     val chatId: Long,
@@ -46,6 +69,35 @@ data class TelegramChannelIndex(
     val photoPath: String? = null,
     val files: List<TelegramIndexedFile> = emptyList(),
     val works: List<TelegramWorkEntry> = emptyList(),
+    /**
+     * Messages sans fichier qui portent un texte (annonce d'une œuvre avec son image, par exemple
+     * « Jigokuraku : Hell's Paradise season 01 VF »). Les fichiers qui suivent et ne portent que
+     * « Chapitre 12 » ou « T03 » appartiennent à cette œuvre.
+     */
+    val contexts: List<TelegramContextEntry> = emptyList(),
+    /** Vrai quand les messages de contexte autour des fichiers orphelins ont été relus. */
+    val contextsScanned: Boolean = false,
+    /**
+     * Version du parcours qui a lu ce canal. Un index plus ancien est relu depuis zéro par la
+     * lecture filtrée (documents, vidéos, images d'annonce), sans perdre les réglages manuels.
+     */
+    val crawlVersion: Int = 0,
+    /** Curseur de reprise par type de message (le plus vieux message lu). */
+    val crawlCursors: Map<String, Long> = emptyMap(),
+    /** Types de message dont le canal a été lu jusqu'au début. */
+    val crawlDone: Set<String> = emptySet(),
+    /** Fichiers que Telegram annonce pour ce canal (comptage approximatif), 0 = inconnu. */
+    val expectedFiles: Int = 0,
+    /** Lecture chronologique : tout est lu jusqu'à ce message (fin de la dernière fenêtre rangée). */
+    val timelineCursor: Long = 0L,
+    /** Dates (secondes) du premier message du canal, du dernier message lu, du dernier message du canal. */
+    val firstMessageDate: Long = 0L,
+    val readUntilDate: Long = 0L,
+    val lastMessageDate: Long = 0L,
+    /** Vrai quand les légendes ont été relues par l'IA et le canal rangé à nouveau. */
+    val aiPassDone: Boolean = false,
+    /** Réponses « même œuvre ? » déjà obtenues pour ce canal : « titre annoncé|œuvre » → oui/non. */
+    val aliasAnswers: Map<String, Boolean> = emptyMap(),
 ) {
     val videoFiles: List<TelegramIndexedFile>
         get() = files.filter { it.mediaKind == TelegramMediaKind.VIDEO }
@@ -106,6 +158,10 @@ data class TelegramChannelSummary(
     val isMember: Boolean? = null,
     val isForum: Boolean = false,
     val photoPath: String? = null,
+    /** Lecture chronologique : dates (secondes) du premier message, du dernier lu, du dernier du canal. */
+    val firstMessageDate: Long = 0L,
+    val readUntilDate: Long = 0L,
+    val lastMessageDate: Long = 0L,
     /** 0 = ancien résumé sans la liste des œuvres. */
     val summaryVersion: Int = 0,
     val works: List<TelegramWorkSummary> = emptyList(),
@@ -130,6 +186,9 @@ fun TelegramChannelIndex.toSummary(): TelegramChannelSummary {
         isMember = isMember,
         isForum = isForum,
         photoPath = photoPath,
+        firstMessageDate = firstMessageDate,
+        readUntilDate = readUntilDate,
+        lastMessageDate = lastMessageDate,
         summaryVersion = SUMMARY_VERSION,
         works = works.map { work ->
             val workFiles = filesByWork[work.id].orEmpty()
@@ -153,7 +212,7 @@ fun TelegramChannelIndex.toSummary(): TelegramChannelSummary {
     )
 }
 
-private const val SUMMARY_VERSION = 6
+private const val SUMMARY_VERSION = 7
 
 /** Texte court expliquant pourquoi une œuvre n'a pas de fiche, null si elle est reconnue. */
 fun TelegramWorkEntry.unresolvedReason(): String? {
@@ -242,6 +301,22 @@ fun TelegramIndexedFile.episodeKey(): String =
         "f:${identityKey()}"
     }
 
+/**
+ * Analyse d'un nom de fichier par le rangement chronologique. [version] change quand l'analyse
+ * change : une analyse d'une autre version est refaite.
+ */
+@Serializable
+data class TelegramNameParse(
+    val version: Int,
+    val volume: Int? = null,
+    val start: Int? = null,
+    val end: Int? = null,
+    val bare: Boolean = false,
+    val season: Int? = null,
+    val title: String? = null,
+    val titled: Boolean = false,
+)
+
 @Serializable
 data class TelegramIndexedFile(
     val fileId: Int,
@@ -265,6 +340,17 @@ data class TelegramIndexedFile(
     val variant: String? = null,
     val workId: String,
     val candidates: List<TelegramWorkCandidate> = emptyList(),
+    /** Album Telegram (fichiers envoyés ensemble) ; 0 = fichier seul. */
+    val albumId: Long = 0L,
+    /** Numéro de tome d'un fichier qui n'a pas de numéro de chapitre. */
+    val volume: Int? = null,
+    /** Tome ou chapitres déjà présents dans l'œuvre par un fichier publié avant : non listé. */
+    val duplicate: Boolean = false,
+    /**
+     * Ce que la lecture chronologique a tiré du nom (numéros bruts, avant dédoublonnage). Gardé pour
+     * qu'une reprise ne réanalyse pas des dizaines de milliers de noms à chaque démarrage.
+     */
+    val nameParse: TelegramNameParse? = null,
 ) {
     val episodeNumber: Int?
         get() = episode ?: chapterStart
@@ -302,6 +388,10 @@ data class TelegramWorkEntry(
     val fileCount: Int = 0,
     val episodeCount: Int = 0,
     val lastFileDate: Long = 0L,
+    /** Autres titres sous lesquels le canal annonce l'œuvre. */
+    val aliases: List<String> = emptyList(),
+    /** Dates (secondes) des annonces de l'œuvre, dans l'ordre : sert à estimer la prochaine sortie. */
+    val announcementDates: List<Long> = emptyList(),
 ) {
     val displayTitle: String
         get() {
@@ -345,4 +435,19 @@ data class TelegramResolvedWork(
     val resolvedAt: Long = 0L,
     /** Version de la chaîne de fournisseurs qui a produit ce résultat (0 = AniList seul). */
     val chain: Int = 0,
+    /** Faux pour un échec obtenu sans réponse du modèle : retenté dès qu'il répond. */
+    val aiChecked: Boolean = true,
 )
+
+/** « Lu jusqu'au 12 mars 2023 » : avancement d'une lecture chronologique (date en secondes). */
+fun telegramReadUntilLabel(readUntilDate: Long): String? {
+    if (readUntilDate <= 0L) return null
+    val format = java.text.SimpleDateFormat("d MMMM yyyy", Locale.FRANCE)
+    return "Lu jusqu'au ${format.format(java.util.Date(readUntilDate * 1000))}"
+}
+
+/** Part de la vie du canal déjà lue (0..1), en jours entre le premier et le dernier message. */
+fun telegramReadFraction(readUntilDate: Long, firstDate: Long, lastDate: Long): Float? {
+    if (readUntilDate <= 0L || firstDate <= 0L || lastDate <= firstDate) return null
+    return ((readUntilDate - firstDate).toFloat() / (lastDate - firstDate)).coerceIn(0f, 1f)
+}

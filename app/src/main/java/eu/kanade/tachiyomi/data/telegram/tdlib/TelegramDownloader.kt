@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import eu.kanade.tachiyomi.data.telegram.TelegramLog
 import logcat.LogPriority
 import org.drinkless.tdlib.TdApi
 import tachiyomi.core.common.util.system.logcat
@@ -95,6 +96,10 @@ class TelegramDownloader(
         destination: File?,
         priority: Int = DEFAULT_PRIORITY,
     ): Flow<TelegramDownloadState> = channelFlow {
+        TelegramLog.i(
+            "download",
+            "début fileId=$fileId taille=${formatBytes(expectedSize)} destination=${destination?.name ?: "cache"} priorité=$priority",
+        )
         if (priority !in 1..32) {
             send(TelegramDownloadState.Failed("Priorité TDLib invalide: $priority"))
             close()
@@ -102,6 +107,7 @@ class TelegramDownloader(
         }
 
         if (expectedSize > MAX_FILE_SIZE) {
+            TelegramLog.w("download", "fileId=$fileId refusé: ${formatBytes(expectedSize)} > 2 GiB")
             send(
                 TelegramDownloadState.Failed(
                     "Fichier refusé : ${formatBytes(expectedSize)} > limite de 2 GiB.",
@@ -114,6 +120,7 @@ class TelegramDownloader(
         val client = try {
             authManager.requireClient()
         } catch (t: Throwable) {
+            TelegramLog.e("download", "fileId=$fileId client TDLib indisponible: ${t.javaClass.simpleName} ${t.message}", t)
             send(TelegramDownloadState.Failed(t.message ?: "TDLib n'est pas prêt.", t))
             close()
             return@channelFlow
@@ -156,6 +163,13 @@ class TelegramDownloader(
                 ),
             )
 
+            TelegramLog.d(
+                "download",
+                "fileId=$fileId état initial: téléchargeable=${initial.local.canBeDownloaded} terminé=${initial.local.isDownloadingCompleted} " +
+                    "en_cours=${initial.local.isDownloadingActive} local=${formatBytes(initial.local.downloadedSize)} " +
+                    "taille=${formatBytes(initial.size.toLong())} distant_disponible=${initial.remote.id.isNotEmpty()}",
+            )
+
             if (finished.get()) {
                 return@channelFlow
             }
@@ -174,6 +188,7 @@ class TelegramDownloader(
             throw e
         } catch (t: Throwable) {
             logcat(LogPriority.ERROR, t) { "Téléchargement TDLib échoué pour fileId=$fileId" }
+            TelegramLog.e("download", "fileId=$fileId échec TDLib: ${t.javaClass.simpleName} ${t.message}", t)
             if (finished.compareAndSet(false, true)) {
                 runCatching {
                     send(
@@ -206,6 +221,7 @@ class TelegramDownloader(
             ?.let(::File)
 
         if (source == null || !source.isFile) {
+            TelegramLog.w("download", "fileId=${file.id} terminé mais introuvable: chemin=$sourcePath")
             send(
                 TelegramDownloadState.Failed(
                     "Fichier TDLib terminé mais introuvable sur le disque.",
@@ -224,6 +240,7 @@ class TelegramDownloader(
             return
         }
 
+        TelegramLog.i("download", "fileId=${file.id} reçu: ${formatBytes(totalBytes)}")
         send(TelegramDownloadState.Copying(0, totalBytes))
 
         // Pas de destination : l'appelant copie lui-même le fichier local TDLib.

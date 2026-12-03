@@ -1,8 +1,5 @@
 package eu.kanade.tachiyomi.ui.entries.anime.music
 
-import android.net.Uri
-import android.widget.MediaController
-import android.widget.VideoView
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -53,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -71,6 +69,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.ui.PlayerView
+import eu.kanade.tachiyomi.ui.player.clip.ClipPlayerActivity
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import cafe.adriel.voyager.core.model.StateScreenModel
@@ -165,6 +166,7 @@ class AnimeMusicScreenModel(private val animeTitle: String) : StateScreenModel<A
                     coverUrl = bundle.coverUrl ?: anime.coverUrl,
                     audioUrl = theme.audioLink,
                     videoUrl = theme.videoLink,
+                    videos = theme.videos,
                 )
             }.sortedWith(compareBy({ order(it.type) }, { it.slug.filter(Char::isDigit).toIntOrNull() ?: 0 }))
             mutableState.update { it.copy(loading = false, tracks = tracks) }
@@ -539,34 +541,20 @@ private fun NowPlaying(player: MusicPlayer.State, onCollapse: () -> Unit, onWatc
 
 @Composable
 private fun MusicVideoDialog(track: MusicTrack, onDismiss: () -> Unit) {
-    val url = track.videoUrl ?: return
-    // The sound of the clip replaces the one of the player.
-    LaunchedEffect(url) { MusicPlayer.pause() }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(color = MaterialTheme.colorScheme.scrim, modifier = Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize()) {
-                AndroidView(
-                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).align(Alignment.Center),
-                    factory = { context ->
-                        VideoView(context).apply {
-                            val controller = MediaController(context)
-                            controller.setAnchorView(this)
-                            setMediaController(controller)
-                            setVideoURI(Uri.parse(url))
-                            setOnPreparedListener { it.start() }
-                        }
-                    },
-                    onRelease = { it.stopPlayback() },
-                )
-                Column(Modifier.align(Alignment.TopStart).padding(16.dp)) {
-                    Text(track.title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimary)
-                    Text("${track.animeTitle} · ${track.slug}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.7f))
-                }
-                IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
-                    Icon(Icons.Outlined.Close, contentDescription = "Fermer", tint = MaterialTheme.colorScheme.onPrimary)
-                }
-            }
-        }
+    if (track.videos.isEmpty()) return
+    val context = LocalContext.current
+    // The clip has its own screen (landscape, full screen); the sound of the clip replaces the one of the player.
+    LaunchedEffect(track.id) {
+        MusicPlayer.pause()
+        context.startActivity(
+            ClipPlayerActivity.intent(
+                context,
+                title = track.title,
+                subtitle = "${track.animeTitle} · ${track.slug}",
+                videos = track.videos,
+            ),
+        )
+        onDismiss()
     }
 }
 

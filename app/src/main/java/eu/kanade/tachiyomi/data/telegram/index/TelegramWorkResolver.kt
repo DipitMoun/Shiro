@@ -38,11 +38,25 @@ class TelegramWorkResolver(
     private val network: NetworkHelper,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
-    private val mutex = Mutex()
+
+    /**
+     * Plusieurs œuvres se résolvent en même temps : seule la file AniList est commune (30
+     * recherches par minute en ce moment), Kitsu, Wikipédia et l'IA avancent pendant ce temps.
+     */
+    private val anilistGate = Mutex()
+
+    @Volatile
+    private var anilistBlockedUntil = 0L
+
+    @Volatile
+    private var cacheDirty = false
+    private var cacheWrittenAt = 0L
     private val providers = TelegramMetadataProviders(network)
+    val ai = TelegramAiMatcher(network)
 
     private val cacheLock = Any()
     private var cache: MutableMap<String, TelegramResolvedWork>? = null
+    @Volatile
     private var lastRequestAt = 0L
 
     /**
@@ -62,6 +76,20 @@ class TelegramWorkResolver(
     }
 
     /**
+     * Vrai si la fiche gardée pour ce titre a été retirée : un choix du modèle accepté sous
+     * l'ancien seuil (chaîne 4). L'index ne doit plus la reprendre telle quelle.
+     */
+    fun revoked(title: String, season: Int?, kind: TelegramMediaKind, forcedTitle: String? = null): Boolean {
+        val query = (forcedTitle?.takeIf { it.isNotBlank() } ?: title).trim()
+        if (query.isBlank()) return false
+        val cached = synchronized(cacheLock) { loadCache()[cacheKey(query, season, kind)] } ?: return false
+        return cached.anilistId != null && isWeakChain4Pick(cached)
+    }
+
+    private fun isWeakChain4Pick(work: TelegramResolvedWork): Boolean =
+        work.chain == 4 && work.score < AI_ACCEPT && work.provider == TelegramMetadataProvider.ANILIST.name
+
+    /**
      * @param patient vrai pour la reconnaissance en arrière-plan : un code 429
      *        d'AniList fait attendre puis réessayer, au lieu d'échouer.
      */
@@ -71,16 +99,16 @@ class TelegramWorkResolver(
         kind: TelegramMediaKind,
         forcedTitle: String? = null,
         patient: Boolean = false,
-    ): TelegramResolvedWork = mutex.withLock {
+    ): TelegramResolvedWork = run {
         val base = forcedTitle?.takeIf { it.isNotBlank() } ?: title
         val query = base.trim()
         if (query.isBlank()) {
-            return@withLock TelegramResolvedWork(query = "")
+            return@run TelegramResolvedWork(query = "")
         }
         // Identifiant ou texte trop pauvre : aucune requête réseau, rien en cache.
         if (forcedTitle.isNullOrBlank() && (TelegramFileHeuristics.isGibberish(query) || query.count { it.isLetter() } < 3)) {
             TelegramLog.d("resolver", "IGNORÉ ${TelegramLog.clip(query)}: identifiant ou titre inexploitable, aucune requête")
-            return@withLock TelegramResolvedWork(query = query, title = query, resolvedAt = System.currentTimeMillis(), chain = CHAIN_VERSION)
+            return@run TelegramResolvedWork(query = query, title = query, resolvedAt = System.currentTimeMillis(), chain = CHAIN_VERSION)
         }
 
         val key = cacheKey(query, season, kind)
@@ -92,7 +120,7 @@ class TelegramWorkResolver(
                 "CACHE ${TelegramLog.clip(query)} S=$season $kind → ${cacheSummary(cached)} " +
                     "âge=${(System.currentTimeMillis() - cached.resolvedAt) / 60_000} min chain=${cached.chain}",
             )
-            return@withLock cached
+            return@run cached
         }
         TelegramLog.i(
             "resolver",
@@ -100,10 +128,16 @@ class TelegramWorkResolver(
                 "cache=${if (cached == null) "absent" else "périmé(chain=${cached.chain}, " + cacheSummary(cached) + ")"}",
         )
 
+        // Le titre du canal sans ses suffixes (« - Tome », « (part 2) », « N art BD »…). Un titre
+        // imposé par l'utilisateur est pris tel quel.
+        val cleaned = if (forcedTitle.isNullOrBlank()) TelegramQueryCleaner.clean(query) else CleanedQuery(query, emptyList())
+        val name = cleaned.primary
+        if (name != query) TelegramLog.d("resolver", "titre nettoyé ${TelegramLog.clip(query)} → ${TelegramLog.clip(name)}")
+
         val searchTitle = if (!forcedTitle.isNullOrBlank() || season == null || season < 2) {
-            query
+            name
         } else {
-            "$query Season $season"
+            "$name Season $season"
         }
 
         val type = if (kind == TelegramMediaKind.VIDEO) "ANIME" else "MANGA"
@@ -117,26 +151,32 @@ class TelegramWorkResolver(
                     "(résultat non mis en cache, nouvel essai à la prochaine passe)",
                 firstSearch.exceptionOrNull(),
             )
-            return@withLock TelegramResolvedWork(query = query, title = query, failed = true)
+            return@run TelegramResolvedWork(query = query, title = query, failed = true)
         }
         val candidates = firstSearch.getOrDefault(emptyList())
 
         val fallback = buildList {
-            if (candidates.none { score(query, season, kind, it) >= ACCEPT_SCORE }) {
-                if (searchTitle != query) {
-                    addAll(runCatching { search(query, type, patient) }.getOrDefault(emptyList()))
+            if (candidates.none { score(name, season, kind, it) >= ACCEPT_SCORE }) {
+                if (searchTitle != name) {
+                    addAll(runCatching { search(name, type, patient) }.getOrDefault(emptyList()))
                 }
-                // « Kagura Bachi » -> « KaguraBachi ».
-                val compact = query.replace(" ", "")
-                if (compact != query && compact.isNotBlank()) {
+                // « Kagura Bachi » -> « KaguraBachi ». Seulement pour un titre court : sur un titre
+                // long, c'est une recherche AniList (la ressource rare) dépensée pour rien.
+                val compact = name.replace(" ", "")
+                if (compact != name && compact.isNotBlank() && name.trim().split(' ').size <= COMPACT_MAX_WORDS) {
                     addAll(runCatching { search(compact, type, patient) }.getOrDefault(emptyList()))
+                }
+                // « DICE – Le Cube Qui Change Tout » -> « DICE », « (THE NEW GATE) » : de nouveaux
+                // candidats pour le modèle, comparés quand même au titre entier.
+                cleaned.alternatives.take(MAX_ALTERNATIVES).forEach { alternative ->
+                    addAll(runCatching { search(alternative, type, patient) }.getOrDefault(emptyList()))
                 }
             }
         }
 
         val pool = (candidates + fallback).distinctBy { it.id }
         val scored = pool
-            .map { media -> media to score(query, season, kind, media) }
+            .map { media -> media to score(name, season, kind, media) }
             .sortedWith(
                 compareByDescending<Pair<AniListMedia, Double>> { it.second }
                     .thenByDescending { formatRank(it.first, kind) },
@@ -175,9 +215,27 @@ class TelegramWorkResolver(
             )
         }
 
+        // AniList seul n'a pas tranché : le modèle choisit parmi les vrais candidats, ou donne les
+        // titres officiels qu'il connaît pour une nouvelle recherche.
+        val aiOutcome = if (accepted) null else aiResolve(name, season, kind, type, scored.map { it.first }, patient)
+        var chosen = if (accepted) best else aiOutcome?.pick
+        // Sans réponse du modèle (en pause, saturé), un échec ne vaut pas 24 h de cache : il sera
+        // retenté dès que le modèle répond de nouveau.
+        val aiChecked = accepted || aiOutcome?.answered == true
+
+        // Titre français ou traduit : MangaDex connaît les noms de chaque langue et renvoie vers AniList.
+        if (chosen == null && kind == TelegramMediaKind.DOCUMENT) {
+            mangaDex(name, cleaned.alternatives, patient)?.let { (media, value) ->
+                TelegramLog.i("resolver", "MANGADEX ${TelegramLog.clip(name)} → ANILIST#${media.id} ${TelegramLog.clip(media.bestTitle(), 40)}")
+                chosen = media to value
+            }
+        }
+
         var cacheable = true
-        val result = if (accepted) {
-            val media = best!!.first
+        val picked = chosen
+        val result = if (picked != null) {
+            val media = picked.first
+            val best = picked
             TelegramResolvedWork(
                 query = query,
                 anilistId = media.id,
@@ -193,9 +251,10 @@ class TelegramWorkResolver(
                 candidates = candidatesOf(scored),
                 resolvedAt = System.currentTimeMillis(),
                 chain = CHAIN_VERSION,
+                aiChecked = aiChecked,
             )
         } else {
-            val secondary = searchSecondary(query, searchTitle, kind)
+            val secondary = searchSecondary(name, searchTitle, kind)
             if (secondary.transientError) {
                 cacheable = false
                 TelegramLog.w("resolver", "${TelegramLog.clip(query)}: erreur réseau chez un fournisseur de secours → résultat NON mis en cache")
@@ -219,6 +278,7 @@ class TelegramWorkResolver(
                     candidates = anilistCandidates,
                     resolvedAt = System.currentTimeMillis(),
                     chain = CHAIN_VERSION,
+                aiChecked = aiChecked,
                 )
             } else {
                 val bestTry = listOfNotNull(
@@ -234,6 +294,7 @@ class TelegramWorkResolver(
                     candidates = bestTry.take(MAX_CANDIDATES),
                     resolvedAt = System.currentTimeMillis(),
                     chain = CHAIN_VERSION,
+                aiChecked = aiChecked,
                 )
             }
         }
@@ -249,10 +310,111 @@ class TelegramWorkResolver(
                 val updated = loadCache().toMutableMap()
                 updated[key] = result
                 cache = updated
-                store.writeResolveCache(updated)
+                cacheDirty = true
+                // Écrit au plus toutes les 10 s pendant une reconnaissance en série ; [flushCache] à la fin.
+                if (System.currentTimeMillis() - cacheWrittenAt >= CACHE_WRITE_INTERVAL_MS) writeCacheLocked()
             }
         }
         result
+    }
+
+    /**
+     * Demande au modèle quel candidat AniList correspond à [query]. S'il n'en retient aucun mais
+     * connaît l'œuvre, ses titres officiels servent à une nouvelle recherche AniList, puis il
+     * choisit parmi ces nouveaux candidats. Null si rien n'est sûr ou si le service ne répond pas.
+     */
+    private class AiOutcome(val pick: Pair<AniListMedia, Double>?, val answered: Boolean)
+
+    private suspend fun aiResolve(
+        query: String,
+        season: Int?,
+        kind: TelegramMediaKind,
+        type: String,
+        pool: List<AniListMedia>,
+        patient: Boolean,
+    ): AiOutcome {
+        val first = ai.match(query, season, kind, pool.map { it.toAiCandidate() }) ?: return AiOutcome(null, false)
+        pickFrom(first, pool)?.let { return AiOutcome(it, true) }
+
+        val aliases = first.aliases
+            .filter { normalize(it) != normalize(query) }
+            .distinctBy { normalize(it) }
+            .take(MAX_AI_ALIASES)
+        if (aliases.isEmpty()) return AiOutcome(null, true)
+        val extra = aliases.flatMap { alias ->
+            val found = runCatching { search(alias, type, patient) }
+            found.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+            found.getOrDefault(emptyList())
+        }
+        val widened = (pool + extra).distinctBy { it.id }
+        if (widened.size == pool.size) return AiOutcome(null, true)
+        TelegramLog.i(
+            "resolver",
+            "IA ${TelegramLog.clip(query)}: recherche relancée avec ${aliases.joinToString(" | ") { TelegramLog.clip(it, 40) }} " +
+                "→ ${widened.size - pool.size} nouveau(x) candidat(s)",
+        )
+        val second = ai.match(query, season, kind, widened.map { it.toAiCandidate() }) ?: return AiOutcome(null, true)
+        return AiOutcome(pickFrom(second, widened), true)
+    }
+
+    private fun pickFrom(answer: TelegramAiMatcher.Answer, pool: List<AniListMedia>): Pair<AniListMedia, Double>? {
+        val id = answer.match ?: return null
+        if (answer.confidence < AI_ACCEPT) return null
+        val media = pool.firstOrNull { it.id == id } ?: return null
+        TelegramLog.i(
+            "resolver",
+            "IA ACCEPTÉ ${TelegramLog.clip(media.bestTitle(), 50)}#${media.id} confiance=${"%.2f".format(answer.confidence)}",
+        )
+        return media to answer.confidence
+    }
+
+    private fun AniListMedia.toAiCandidate() = TelegramAiMatcher.Candidate(
+        id = id,
+        titles = (listOfNotNull(title.english, title.romaji, title.native) + synonyms.take(4))
+            .filter { it.isNotBlank() }
+            .distinct(),
+        format = format,
+        year = seasonYear,
+    )
+
+    /**
+     * MangaDex : une fiche dont un titre, dans n'importe quelle langue, égale presque [name] est
+     * prise ; plus loin, le modèle doit confirmer. Les morceaux de titre ([alternatives]) passent
+     * toujours par le modèle. Renvoie la fiche AniList liée.
+     */
+    private suspend fun mangaDex(name: String, alternatives: List<String>, patient: Boolean): Pair<AniListMedia, Double>? {
+        for ((index, query) in (listOf(name) + alternatives).distinct().take(1 + MAX_ALTERNATIVES).withIndex()) {
+            val hits = try {
+                providers.mangadex(query)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                TelegramLog.w("resolver", "MANGADEX indisponible pour ${TelegramLog.clip(query)}: ${e::class.java.simpleName}: ${e.message}")
+                return null
+            }
+            val top = hits.map { it to secondaryScore(query, it) }.maxByOrNull { it.second }
+            if (top == null) continue
+            val (hit, value) = top
+            val primary = index == 0
+            val decision = when {
+                primary && value >= ACCEPT_SECONDARY -> true
+                // MangaDex a déjà trouvé la fiche par traduction (« Prisonnier Riku » -> « Prisoner
+                // Riku ») : sur le titre entier, le modèle juge toujours la meilleure.
+                primary || value >= MANGADEX_ASK_AI -> ai.sameWork(hit.title, name, TelegramMediaKind.DOCUMENT) == true
+                else -> false
+            }
+            TelegramLog.i(
+                "resolver",
+                "MANGADEX ${TelegramLog.clip(query)}: ${hits.size} fiches liées à AniList, meilleure=${TelegramLog.clip(hit.title, 40)}" +
+                    "@${"%.2f".format(value)} → ${if (decision) "ACCEPTÉ" else "refusé"}",
+            )
+            if (!decision) continue
+            val media = runCatching { fetchById(hit.anilistId ?: continue, patient) }
+                .onFailure { if (it is CancellationException) throw it }
+                .getOrNull() ?: continue
+            return media to maxOf(value, ACCEPT_SCORE)
+        }
+        return null
     }
 
     private class SecondaryOutcome(
@@ -302,7 +464,8 @@ class TelegramWorkResolver(
         if (kind == TelegramMediaKind.VIDEO && consider { providers.tvmaze(query) }) {
             return SecondaryOutcome(best, transient)
         }
-        consider { providers.wikipedia(query, kind) }
+        // Un titre de page qui ne peut pas atteindre le seuil ne vaut pas l'appel de son résumé.
+        consider { providers.wikipedia(query, kind) { page -> similarity(normalize(query), normalize(page)) >= ACCEPT_SECONDARY } }
         return SecondaryOutcome(best, transient)
     }
 
@@ -335,10 +498,24 @@ class TelegramWorkResolver(
         val positive = work.anilistId != null || work.providerId != null
         // Un échec enregistré avant l'arrivée des fournisseurs secondaires doit
         // être retenté tout de suite, pas dans 24 h.
-        if (!positive && work.chain < CHAIN_VERSION) return false
+        if (!positive && work.chain < 4) return false
+        if (!positive && !work.aiChecked && ai.available) return false
+        // Choix du modèle acceptés sous l'ancien seuil (0,6) pendant la chaîne 4 : refaits.
+        if (positive && isWeakChain4Pick(work)) return false
         val age = System.currentTimeMillis() - work.resolvedAt
         val ttl = if (positive) POSITIVE_TTL_MS else NEGATIVE_TTL_MS
         return age in 0..ttl
+    }
+
+    /** Enregistre les résultats pas encore écrits (fin d'une passe de reconnaissance). */
+    fun flushCache() {
+        synchronized(cacheLock) { if (cacheDirty) writeCacheLocked() }
+    }
+
+    private fun writeCacheLocked() {
+        cache?.let { store.writeResolveCache(it) }
+        cacheDirty = false
+        cacheWrittenAt = System.currentTimeMillis()
     }
 
     private fun loadCache(): Map<String, TelegramResolvedWork> {
@@ -370,23 +547,35 @@ class TelegramWorkResolver(
     // AniList
     // ------------------------------------------------------------------
 
+    /** La fiche AniList [id] (lien donné par MangaDex). */
+    private suspend fun fetchById(id: Int, patient: Boolean): AniListMedia? =
+        search("#$id", "MANGA", patient, id = id).firstOrNull()
+
     private suspend fun search(
         search: String,
         type: String,
         patient: Boolean,
+        id: Int? = null,
     ): List<AniListMedia> = withContext(Dispatchers.IO) {
         var attempt = 0
         var found: List<AniListMedia>? = null
         while (found == null) {
-            throttle()
+            anilistGate.withLock {
+                throttle()
+                lastRequestAt = System.currentTimeMillis()
+            }
 
             val body = buildJsonObject {
-                put("query", QUERY)
+                put("query", if (id != null) ID_QUERY else QUERY)
                 put(
                     "variables",
                     buildJsonObject {
-                        put("search", search)
-                        put("type", type)
+                        if (id != null) {
+                            put("id", id)
+                        } else {
+                            put("search", search)
+                            put("type", type)
+                        }
                     },
                 )
             }.toString()
@@ -397,7 +586,8 @@ class TelegramWorkResolver(
                 .build()
 
             var retryAfterMs = 0L
-            found = try {
+            // L'écart entre deux recherches se compte depuis le départ de la précédente (voir anilistGate).
+            found = run {
                 val httpStart = System.nanoTime()
                 network.client.newCall(request).execute().use { response ->
                     TelegramLog.d(
@@ -409,6 +599,8 @@ class TelegramWorkResolver(
                         response.code == 429 -> {
                             val seconds = response.header("Retry-After")?.toLongOrNull() ?: DEFAULT_RETRY_AFTER_S
                             retryAfterMs = seconds.coerceIn(1L, MAX_RETRY_AFTER_S) * 1000L
+                            // Les autres recherches en cours attendent aussi.
+                            anilistBlockedUntil = System.currentTimeMillis() + retryAfterMs
                             null
                         }
                         !response.isSuccessful -> throw IllegalStateException("AniList HTTP ${response.code}")
@@ -418,8 +610,6 @@ class TelegramWorkResolver(
                         }
                     }
                 }
-            } finally {
-                lastRequestAt = System.currentTimeMillis()
             }
 
             if (found == null) {
@@ -438,6 +628,8 @@ class TelegramWorkResolver(
     }
 
     private suspend fun throttle() {
+        val blocked = anilistBlockedUntil - System.currentTimeMillis()
+        if (blocked > 0) delay(blocked)
         val elapsed = System.currentTimeMillis() - lastRequestAt
         if (elapsed < MIN_REQUEST_INTERVAL_MS) {
             delay(MIN_REQUEST_INTERVAL_MS - elapsed)
@@ -506,7 +698,7 @@ class TelegramWorkResolver(
     }
 
     private fun normalize(value: String): String {
-        return TelegramTitleParser.slug(value).replace('-', ' ')
+        return TelegramTitleParser.slug(TelegramQueryCleaner.romanize(value)).replace('-', ' ')
     }
 
     private fun detectSeason(title: String): Int? {
@@ -590,6 +782,12 @@ class TelegramWorkResolver(
         const val DEFAULT_RETRY_AFTER_S = 30L
         const val MAX_RETRY_AFTER_S = 90L
         const val MAX_RATE_LIMIT_RETRIES = 3
+        const val COMPACT_MAX_WORDS = 3
+        const val MAX_ALTERNATIVES = 2
+
+        /** MangaDex, morceau de titre : le modèle n'est consulté qu'à partir de ce score. */
+        const val MANGADEX_ASK_AI = 0.6
+        const val CACHE_WRITE_INTERVAL_MS = 10_000L
         const val POSITIVE_TTL_MS = 30L * 24 * 60 * 60 * 1000
         const val NEGATIVE_TTL_MS = 24L * 60 * 60 * 1000
 
@@ -597,7 +795,17 @@ class TelegramWorkResolver(
         const val RESOLVER_VERSION = 4
 
         /** Version de la chaîne de fournisseurs ; les échecs plus anciens sont retentés. */
-        const val CHAIN_VERSION = 2
+        // 3 : arrivée du modèle (passerelle IA) : les œuvres non reconnues sont retentées.
+        // 4 : titres nettoyés, MangaDex, et échecs enregistrés pendant que le modèle était en panne.
+        // 5 : seuil du modèle relevé à 0,9 (les choix plus faibles de la chaîne 4 sont refaits).
+        const val CHAIN_VERSION = 5
+
+        /**
+         * Confiance minimale du modèle pour retenir un candidat. Mesuré le 03/12 sur 11 choix : tous
+         * ceux à 0,95 et plus étaient justes, ceux à 0,80–0,85 douteux (« Abattoir » -> Kachiku no Danran).
+         */
+        const val AI_ACCEPT = 0.9
+        const val MAX_AI_ALIASES = 2
 
         /** Un synonyme exact reste sous un titre principal exact. */
         const val SYNONYM_WEIGHT = 0.9
@@ -607,6 +815,25 @@ class TelegramWorkResolver(
             query (${'$'}search: String, ${'$'}type: MediaType) {
               Page(perPage: 6) {
                 media(search: ${'$'}search, type: ${'$'}type, sort: SEARCH_MATCH) {
+                  id
+                  title { romaji english native }
+                  synonyms
+                  format
+                  episodes
+                  seasonYear
+                  status
+                  coverImage { large }
+                  description(asHtml: false)
+                  genres
+                }
+              }
+            }
+        """.trimIndent()
+
+        val ID_QUERY = """
+            query (${'$'}id: Int) {
+              Page(perPage: 1) {
+                media(id: ${'$'}id) {
                   id
                   title { romaji english native }
                   synonyms

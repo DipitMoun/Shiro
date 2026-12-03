@@ -86,18 +86,41 @@ class MultiSourceMangaMapper(
     /** Pages of a chapter: the primary source first, then its fallbacks. */
     suspend fun pages(workUrl: String, chapterNumber: Int): ResolvedMangaPages? {
         ensure(workUrl)
-        for (ref in refsFor(workUrl, chapterNumber)) {
-            val source = sourceManager.get(ref.sourceId) as? HttpSource ?: continue
-            val pages: List<Page> = runCatching {
+        val refs = refsFor(workUrl, chapterNumber)
+        eu.kanade.tachiyomi.data.telegram.TelegramLog.i(
+            "multisource-manga",
+            "pages chapitre $chapterNumber de $workUrl: ${refs.size} source(s) candidate(s) " +
+                refs.joinToString { "${it.sourceName}(${it.sourceId})" },
+        )
+        for (ref in refs) {
+            val source = sourceManager.get(ref.sourceId) as? HttpSource
+            if (source == null) {
+                eu.kanade.tachiyomi.data.telegram.TelegramLog.w(
+                    "multisource-manga",
+                    "source ${ref.sourceName} (${ref.sourceId}) absente ou pas une source en ligne : ignorée",
+                )
+                continue
+            }
+            var failure: Throwable? = null
+            val result: List<Page>? = runCatching {
                 withTimeoutOrNull(PAGES_TIMEOUT_MS) { source.getPageList(ref.toChapter()) }
             }
                 .onFailure {
+                    failure = it
                     logcat(LogPriority.WARN, it) {
                         "Multi-source manga : pages impossibles sur ${ref.sourceName}"
                     }
                 }
                 .getOrNull()
-                .orEmpty()
+            val pages = result.orEmpty()
+            eu.kanade.tachiyomi.data.telegram.TelegramLog.i(
+                "multisource-manga",
+                "${ref.sourceName}: " + when {
+                    failure != null -> "ERREUR ${failure!!.javaClass.simpleName} ${failure!!.message}"
+                    result == null -> "DÉLAI dépassé (${PAGES_TIMEOUT_MS} ms)"
+                    else -> "${pages.size} page(s)"
+                } + " url=${ref.episodeUrl.take(120)}",
+            )
             if (pages.isNotEmpty()) return ResolvedMangaPages(source, pages)
         }
         return null

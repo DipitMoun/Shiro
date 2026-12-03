@@ -117,6 +117,10 @@ data class TelegramChannelUi(
     val historyComplete: Boolean = false,
     val isMember: Boolean? = null,
     val isForum: Boolean = false,
+    /** Lecture chronologique : date (secondes) du dernier message lu, du premier et du dernier du canal. */
+    val readUntilDate: Long = 0L,
+    val firstMessageDate: Long = 0L,
+    val lastMessageDate: Long = 0L,
 ) {
     val workCount: Int
         get() = videoWorks + docWorks
@@ -321,8 +325,16 @@ class TelegramScreenModel(
         }
 
         screenModelScope.launch {
+            var previous: TelegramSyncState = TelegramSyncState.Idle
             indexManager.syncState.collect { sync ->
                 _state.update { it.copy(syncState = sync) }
+                // Une tranche vient d'être enregistrée (tranche suivante, canal suivant ou fin) :
+                // les œuvres déjà trouvées apparaissent sans attendre la fin du canal.
+                val trancheDone = previous is TelegramSyncState.Syncing &&
+                    (sync !is TelegramSyncState.Syncing || sync.phase == "Suite de la lecture" || sync.phase == "En attente" ||
+                        sync.phase == TelegramIndexManager.PHASE_WORKS_UPDATED)
+                previous = sync
+                if (trancheDone) refresh()
             }
         }
 
@@ -447,7 +459,7 @@ class TelegramScreenModel(
         screenModelScope.launch {
             // Applique les correctifs locaux (regroupement d'épisodes) même
             // quand la synchro réseau est encore en cooldown.
-            val rebuilt = runCatching { indexManager.rebuildChannel(chatId) }
+            val rebuilt = runCatching { indexManager.rebuildChannel(chatId, onOpen = true) }
                 .onFailure { logcat(LogPriority.WARN, it) { "Reconstruction locale du canal $chatId impossible" } }
                 .getOrDefault(0)
             if (rebuilt > 0) refresh()
@@ -469,7 +481,7 @@ class TelegramScreenModel(
         screenModelScope.launch {
             _state.update { it.copy(busy = true) }
             val message = runCatching {
-                val summary = indexManager.syncChannel(chatId, allowBackfill = false)
+                val summary = indexManager.syncChannel(chatId, allowBackfill = true)
                 "${summary.newFiles} nouveau(x) fichier(s) indexé(s)"
             }
                 .onFailure { logcat(LogPriority.WARN, it) { "Synchronisation du canal $chatId impossible" } }
@@ -1006,35 +1018,6 @@ class TelegramScreenModel(
         }
     }
 
-    fun setWatch(workId: String, enabled: Boolean, intervalMinutes: Int) {
-        val work = savedStore.find(workId) ?: return
-        screenModelScope.launch {
-            runCatching { savedWorkManager.setWatch(work, enabled, intervalMinutes) }
-                .onSuccess {
-                    TelegramSyncJob.setupTask(appContext)
-                    _state.update {
-                        it.copy(
-                            message = if (enabled) {
-                                "Veille activée (${formatInterval(intervalMinutes)})"
-                            } else {
-                                "Veille désactivée"
-                            },
-                        )
-                    }
-                    if (enabled) {
-                        // Première vérification immédiate, sans bloquer l'UI.
-                        screenModelScope.launch {
-                            runCatching { savedWorkManager.runDue(syncChannels = true) }
-                        }
-                    }
-                }
-                .onFailure {
-                    logcat(LogPriority.WARN, it) { "Configuration de la veille impossible" }
-                    _state.update { it.copy(message = "Veille impossible") }
-                }
-        }
-    }
-
     fun resolveWork(workId: String, query: String?) {
         val work = savedStore.find(workId) ?: return
         screenModelScope.launch {
@@ -1055,12 +1038,6 @@ class TelegramScreenModel(
                 )
             }
         }
-    }
-
-    private fun formatInterval(minutes: Int): String = when {
-        minutes < 60 -> "$minutes min"
-        minutes % (24 * 60) == 0 -> "${minutes / (24 * 60)} j"
-        else -> "${minutes / 60} h"
     }
 
     private fun addToGroups(
@@ -1291,12 +1268,21 @@ class TelegramScreenModel(
     // Synchronisation / import
     // ------------------------------------------------------------------
 
-    fun syncAll() {
+    /**
+     * Synchronise les canaux de l'écran : les animés ne lancent pas la synchro des mangas et
+     * inversement. [everything] (onglet Telegram de la bibliothèque) passe sur les deux.
+     */
+    fun syncAll(everything: Boolean = false) {
         if (_state.value.busy) return
+        if (indexManager.isSyncAllRunning) {
+            _state.update { it.copy(message = "Lecture des canaux déjà en cours") }
+            return
+        }
+        val scope: TelegramMediaKind? = if (everything) null else kind
         screenModelScope.launch {
             _state.update { it.copy(busy = true) }
-            TelegramLog.i("ui", "synchro demandée par l'utilisateur (écran $kind)")
-            val result = runCatching { indexManager.syncAll() }
+            TelegramLog.i("ui", "synchro demandée par l'utilisateur (écran $kind, portée ${scope ?: "tout"})")
+            val result = runCatching { indexManager.syncAll(kind = scope) }
                 .onFailure { TelegramLog.e("ui", "syncAll a échoué: ${it::class.java.simpleName}: ${it.message}", it) }
 
             refresh()
@@ -1306,16 +1292,19 @@ class TelegramScreenModel(
                     message = result.exceptionOrNull()?.message ?: "Synchronisation terminée",
                 )
             }
-            recognizeInBackground()
+            recognizeInBackground(scope)
         }
     }
 
     /** Passe de reconnaissance sans bloquer l'écran ; les résultats arrivent au fil de l'eau. */
-    private fun recognizeInBackground() {
-        screenModelScope.launch {
-            val recognized = runCatching { indexManager.recognizeAll() }
-                .onFailure { TelegramLog.e("ui", "reconnaissance en arrière-plan impossible: ${it::class.java.simpleName}: ${it.message}", it) }
-                .getOrDefault(0)
+    private fun recognizeInBackground(scope: TelegramMediaKind? = kind) {
+        if (preferences.autoSyncEnabled) {
+            // La tâche de synchro reconnaît les œuvres au premier plan : elle continue quand on quitte
+            // l'appli. L'écran se met à jour à chaque palier (voir la collecte de syncState).
+            TelegramSyncJob.runNow(appContext)
+            return
+        }
+        indexManager.recognizeAllInBackground(scope) { recognized ->
             if (recognized > 0) {
                 refresh()
                 _state.update { it.copy(message = "$recognized œuvres reconnues") }
@@ -1627,6 +1616,42 @@ class TelegramScreenModel(
         }
     }
 
+    /**
+     * Met une œuvre à jour tout de suite. Telegram ne trie pas les messages par œuvre : on lit les
+     * nouveaux messages de son canal (la suite du point de reprise, quelques secondes), puis on
+     * relance la reconnaissance si l'œuvre n'a pas encore de fiche.
+     */
+    fun updateWork(work: TelegramWorkUi) {
+        if (_state.value.busy) return
+        val chats = work.chatIds.ifEmpty { listOf(work.chatId) }.filter { it != 0L }.distinct()
+        if (chats.isEmpty()) return
+        screenModelScope.launch {
+            _state.update { it.copy(busy = true, message = "Mise à jour de « ${work.title} »…") }
+            TelegramLog.i("ui", "mise à jour demandée pour l'œuvre ${work.id} « ${work.title} » (canaux $chats)")
+            val failed = chats.count { chatId ->
+                runCatching { indexManager.syncChannel(chatId, allowBackfill = true) }
+                    .onFailure { TelegramLog.e("ui", "mise à jour du canal $chatId impossible: ${it::class.java.simpleName}: ${it.message}", it) }
+                    .isFailure
+            }
+            refresh()
+            val updated = _state.value.works.firstOrNull {
+                it.id == work.id || (work.workKey.isNotBlank() && it.workKey == work.workKey)
+            }
+            val added = (updated?.files ?: work.files) - work.files
+            _state.update {
+                it.copy(
+                    busy = false,
+                    message = when {
+                        failed == chats.size -> "Mise à jour impossible"
+                        added > 0 -> "+$added fichier(s)"
+                        else -> "Aucun nouveau fichier"
+                    },
+                )
+            }
+            if (updated != null && !updated.resolved) recognizeWork(updated)
+        }
+    }
+
     /** Relance la reconnaissance automatique (AniList, Kitsu, TVmaze, Wikipédia). */
     fun recognizeWork(work: TelegramWorkUi) {
         if (_state.value.busy) return
@@ -1880,6 +1905,9 @@ class TelegramScreenModel(
             historyComplete = summary?.historyComplete == true,
             isMember = summary?.isMember,
             isForum = summary?.isForum == true,
+            readUntilDate = summary?.readUntilDate ?: 0L,
+            firstMessageDate = summary?.firstMessageDate ?: 0L,
+            lastMessageDate = summary?.lastMessageDate ?: 0L,
         )
     }
 }

@@ -33,7 +33,7 @@ fun Screen.telegramTab(): TabContent {
             AppBar.Action(
                 title = stringResource(MR.strings.telegram_sync),
                 icon = Icons.Outlined.Refresh,
-                onClick = { model.syncAll() },
+                onClick = { model.syncAll(everything = true) },
             ),
             AppBar.Action(
                 title = stringResource(MR.strings.telegram_add_channel),
@@ -86,7 +86,6 @@ fun Screen.telegramTab(): TabContent {
                 onRenameWork = model::renameWork,
                 onResyncWork = model::resyncWork,
                 onDeleteWork = model::deleteWork,
-                onSetWatch = model::setWatch,
                 onResolveWork = model::resolveWork,
             )
         },

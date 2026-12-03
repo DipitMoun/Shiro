@@ -63,6 +63,7 @@ import logcat.LogPriority
 import logcat.LogcatLogger
 import mihon.core.migration.Migrator
 import mihon.core.migration.migrations.migrations
+import okio.Path.Companion.toOkioPath
 import org.conscrypt.Conscrypt
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.Preference
@@ -197,8 +198,11 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         runCatching { eu.kanade.tachiyomi.extension.ExtensionRepoHealthJob.setupTask(this) }
         runCatching { eu.kanade.tachiyomi.data.release.ReleaseReminderJob.setupTask(this) }
 
-        // Met à niveau les index Telegram produits par un ancien parseur.
+        // Met à niveau les index Telegram produits par un ancien parseur. La remise à zéro unique de
+        // la lecture chronologique passe avant : les œuvres repartent de rien.
         scope.launch(Dispatchers.IO) {
+            runCatching { eu.kanade.tachiyomi.data.telegram.index.TelegramTimelineReset.runIfNeeded() }
+                .onFailure { logcat(LogPriority.WARN, it) { "Remise à zéro Telegram impossible" } }
             runCatching { Injekt.get<TelegramIndexManager>().rebuildIfNeeded() }
                 .onFailure {
                     logcat(LogPriority.WARN, it) { "Reconstruction de l'index Telegram impossible" }
@@ -257,6 +261,14 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
             crossfade((300 * this@App.animatorDurationScale).toInt())
             allowRgb565(DeviceUtil.isLowRamDevice(this@App))
             if (networkPreferences.verboseLogging().get()) logger(DebugLogger())
+
+            // Covers and pictures come back from the disk, not from the network, on the second visit.
+            diskCache {
+                coil3.disk.DiskCache.Builder()
+                    .directory(cacheDir.resolve("image_cache").toOkioPath())
+                    .maxSizeBytes(400L * 1024 * 1024)
+                    .build()
+            }
 
             // Coil spawns a new thread for every image load by default
             fetcherCoroutineContext(Dispatchers.IO.limitedParallelism(8))

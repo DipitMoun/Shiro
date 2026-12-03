@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -62,6 +63,8 @@ fun MiddlePlayerControls(
     enter: EnterTransition,
     exit: ExitTransition,
     modifier: Modifier = Modifier,
+    previousIcon: ImageVector = Icons.Filled.SkipPrevious,
+    nextIcon: ImageVector = Icons.Filled.SkipNext,
 ) {
     Row(
         modifier,
@@ -75,7 +78,7 @@ fun MiddlePlayerControls(
         ) {
             if (gestureSeekAmount == null) {
                 ControlsButton(
-                    Icons.Filled.SkipPrevious,
+                    previousIcon,
                     onClick = onSkipPrevious,
                     iconSize = 48.dp,
                     enabled = hasPrevious,
@@ -133,7 +136,7 @@ fun MiddlePlayerControls(
         ) {
             if (gestureSeekAmount == null) {
                 ControlsButton(
-                    Icons.Filled.SkipNext,
+                    nextIcon,
                     onClick = onSkipNext,
                     iconSize = 48.dp,
                     enabled = hasNext,

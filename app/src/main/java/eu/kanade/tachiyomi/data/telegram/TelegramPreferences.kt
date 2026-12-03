@@ -93,11 +93,6 @@ class TelegramPreferences(context: Context) {
         }
     }
 
-    /** Intervalle de synchronisation automatique, en minutes (15 minimum). */
-    var syncIntervalMinutes: Int
-        get() = prefs.getInt("sync_interval_minutes", DEFAULT_SYNC_MINUTES).coerceAtLeast(15)
-        set(value) = prefs.edit { putInt("sync_interval_minutes", value.coerceAtLeast(15)) }
-
     var notificationsEnabled: Boolean
         get() = prefs.getBoolean("notifications_enabled", true)
         set(value) = prefs.edit { putBoolean("notifications_enabled", value) }
@@ -105,6 +100,11 @@ class TelegramPreferences(context: Context) {
     var autoSyncEnabled: Boolean
         get() = prefs.getBoolean("auto_sync_enabled", true)
         set(value) = prefs.edit { putBoolean("auto_sync_enabled", value) }
+
+    /** Passe des mangas avant celle des animés au prochain passage (alterne à chaque fois). */
+    var crawlDocumentsFirst: Boolean
+        get() = prefs.getBoolean("crawl_documents_first", false)
+        set(value) = prefs.edit { putBoolean("crawl_documents_first", value) }
 
     var lastGlobalSync: Long
         get() = prefs.getLong("last_global_sync", 0L)
@@ -123,6 +123,20 @@ class TelegramPreferences(context: Context) {
     var savedWorksRepairVersion: Int
         get() = prefs.getInt("saved_works_repair_version", 0)
         set(value) = prefs.edit { putInt("saved_works_repair_version", value) }
+
+    /** Temps passé au premier plan par la lecture de fond dans la fenêtre de 24 h en cours. */
+    var foregroundWindowStart: Long
+        get() = prefs.getLong("foreground_window_start", 0L)
+        set(value) = prefs.edit { putLong("foreground_window_start", value) }
+
+    var foregroundUsedMs: Long
+        get() = prefs.getLong("foreground_used_ms", 0L)
+        set(value) = prefs.edit { putLong("foreground_used_ms", value) }
+
+    /** Remise à zéro de la lecture chronologique déjà faite (version). */
+    var timelineResetVersion: Int
+        get() = prefs.getInt("timeline_reset_version", 0)
+        set(value) = prefs.edit { putInt("timeline_reset_version", value) }
 
     /** Version du dernier re-parsing local complet des index Telegram. */
     var indexRepairVersion: Int
@@ -184,8 +198,24 @@ class TelegramPreferences(context: Context) {
             remove("omdb_api_key")
             remove("index_repair_version")
             remove("last_global_sync")
+            remove(KEY_CHAT_ORDER)
             putBoolean("is_connected", false)
         }
+    }
+
+    /**
+     * [ids] dans l'ordre où les canaux ont été activés. Un canal jamais vu est ajouté à la fin ;
+     * l'ordre est mémorisé pour que la lecture reprenne toujours par le même canal.
+     */
+    fun ordered(ids: Collection<Long>): List<Long> {
+        val stored = prefs.getString(KEY_CHAT_ORDER, null)
+            ?.split(',')
+            ?.mapNotNull { it.toLongOrNull() }
+            .orEmpty()
+        val missing = ids.filterNot { it in stored }.sortedBy { channelTitle(it)?.lowercase() ?: "" }
+        val order = stored + missing
+        if (missing.isNotEmpty()) prefs.edit { putString(KEY_CHAT_ORDER, order.joinToString(",")) }
+        return order.filter { it in ids }
     }
 
     /** Tous les canaux suivis, tous types confondus, y compris les désactivés. */
@@ -218,9 +248,9 @@ class TelegramPreferences(context: Context) {
     }
 
     companion object {
-        const val DEFAULT_SYNC_MINUTES = 15
         private const val KEY_CHANNEL_TITLES = "channel_titles"
         private const val KEY_FORCED_WORKS = "forced_works"
+        private const val KEY_CHAT_ORDER = "chat_order"
     }
 }
 

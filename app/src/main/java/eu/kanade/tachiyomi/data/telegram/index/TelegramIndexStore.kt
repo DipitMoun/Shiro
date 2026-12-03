@@ -54,8 +54,8 @@ class TelegramIndexStore(context: Context) {
     fun channel(chatId: Long): TelegramChannelIndex? {
         synchronized(lock) {
             memory?.get(chatId)?.let { return it }
-            if (allLoaded) return null
-
+            // Pas en mémoire ne veut pas dire inexistant : un index écrit sans être gardé en RAM
+            // (réparation locale) n'est plus dans [memory]. Le fichier sur disque fait foi.
             val file = fileFor(chatId)
             if (!file.isFile) return null
             val index = runCatching {
@@ -99,8 +99,11 @@ class TelegramIndexStore(context: Context) {
             if (keepInMemory) {
                 updated[index.chatId] = index
             } else {
-                // Réparation complète : ne pas garder les 39 index décodés en RAM.
+                // Réparation complète : ne pas garder les 39 index décodés en RAM. La liste en
+                // mémoire n'est alors plus complète : la prochaine lecture de tous les canaux
+                // repasse par le disque.
                 updated.remove(index.chatId)
+                allLoaded = false
             }
             memory = updated
             writeAtomically(fileFor(index.chatId), json.encodeToString(index))
@@ -113,6 +116,17 @@ class TelegramIndexStore(context: Context) {
             memory = memory.orEmpty() - chatId
             fileFor(chatId).delete()
             removeSummaryLocked(chatId)
+        }
+    }
+
+    /** Efface les index de tous les canaux et leurs résumés ; le cache des fiches reste. */
+    fun deleteAllChannels() {
+        synchronized(lock) {
+            channelIds().forEach { fileFor(it).delete() }
+            summariesFile.delete()
+            memory = emptyMap()
+            allLoaded = true
+            summaries = emptyMap()
         }
     }
 

@@ -299,6 +299,13 @@
                 android:resource="@xml/s_pen_actions" />
         </activity>
         <activity
+            android:name=".ui.player.clip.ClipPlayerActivity"
+            android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize|keyboardHidden|keyboard|uiMode"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@style/Theme.Tachiyomi" />
+
+        <activity
             android:name=".ui.player.PlayerActivity"
             android:autoRemoveFromRecents="true"
             android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize|keyboardHidden|keyboard|uiMode"
@@ -357,6 +364,12 @@
         <receiver
             android:name=".data.notification.NotificationReceiver"
             android:exported="false" />
+
+        <!-- Sonde Telegram : déclenchée uniquement par adb (DUMP n'est accordée qu'au shell). -->
+        <receiver
+            android:name=".data.telegram.probe.TelegramProbeReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
 
         <receiver
             android:name=".ui.social.SocialReplyReceiver"

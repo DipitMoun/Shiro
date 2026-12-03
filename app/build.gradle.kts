@@ -83,8 +83,8 @@ android {
 
         buildConfigField("int", "TELEGRAM_API_ID", telegramApiId.toString())
         buildConfigField("String", "TELEGRAM_API_HASH", "\"$telegramApiHash\"")
-        versionCode = 153
-        versionName = "0.22.6"
+        versionCode = 165
+        versionName = "0.22.18"
 
         buildConfigField("String", "COMMIT_COUNT", "\"${getCommitCount()}\"")
         buildConfigField("String", "COMMIT_SHA", "\"${getGitSha()}\"")
@@ -96,6 +96,7 @@ android {
         buildConfigField("String", "FIREBASE_API_KEY", "\"${firebaseConfig.apiKey}\"")
         buildConfigField("String", "FIREBASE_APP_IDS", "\"${firebaseConfig.appIds}\"")
         buildConfigField("String", "SOCIAL_PUSH_GATEWAY", "\"https://shiro-push.dipitmoun.workers.dev/_matrix/push/v1/notify\"")
+        buildConfigField("String", "TELEGRAM_AI_GATEWAY", "\"https://shiro-ai.dipitmoun.workers.dev/v1/match\"")
 
         // Put these fields in acra.properties
         // val acraProperties = Properties()
@@ -365,6 +366,9 @@ dependencies {
 
     // Dependency injection
     implementation(libs.injekt)
+
+    // Songs, clips and stories: ExoPlayer with a shared disk cache
+    implementation(libs.bundles.media3)
 
     // Image loading
     implementation(platform(libs.coil.bom))

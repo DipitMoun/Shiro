@@ -7,7 +7,7 @@ import androidx.core.app.NotificationCompat
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.core.common.Constants
 import eu.kanade.tachiyomi.data.notification.Notifications
-import eu.kanade.tachiyomi.data.telegram.saved.TelegramWatchUpdate
+import eu.kanade.tachiyomi.data.telegram.saved.TelegramSavedWorkUpdate
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.util.system.notify
 
@@ -45,7 +45,7 @@ class TelegramSyncNotifier(
         }
     }
 
-    fun notifyWatched(updates: List<TelegramWatchUpdate>) {
+    fun notifySavedWorks(updates: List<TelegramSavedWorkUpdate>) {
         if (updates.isEmpty()) return
 
         val total = updates.sumOf { it.added }

@@ -2,7 +2,6 @@ package eu.kanade.tachiyomi.ui.social.story
 
 import eu.kanade.tachiyomi.data.social.story.ThemeResolver
 import eu.kanade.tachiyomi.data.social.story.ThemePlayback
-import android.widget.VideoView
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -477,33 +476,18 @@ private fun StoryVideo(
             }
         }
     }
-    val pausedNow = androidx.compose.runtime.rememberUpdatedState(paused)
-    var view by remember { mutableStateOf<VideoView?>(null) }
-    LaunchedEffect(paused, view) {
-        val v = view ?: return@LaunchedEffect
-        if (paused) v.pause() else v.start()
-    }
-    DisposableEffect(item.eventId) { onDispose { view?.stopPlayback(); file?.delete() } }
+    DisposableEffect(item.eventId) { onDispose { file?.delete() } }
     Box(modifier, contentAlignment = Alignment.Center) {
         val ready = file
         if (ready == null) {
             CircularProgressIndicator(color = Color.White, modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
         } else {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { ctx ->
-                    VideoView(ctx).apply {
-                        setVideoPath(ready.absolutePath)
-                        setOnPreparedListener { player ->
-                            player.isLooping = false
-                            // The author's own sound replaces the sound of the clip.
-                            if (muted) player.setVolume(0f, 0f)
-                            if (duration > 0) onDuration(duration.coerceAtLeast(2_000))
-                            if (!pausedNow.value) start()
-                        }
-                        view = this
-                    }
-                },
+            StoryVideoSurface(
+                uri = android.net.Uri.fromFile(ready),
+                startMs = 0L,
+                paused = paused,
+                muted = muted,
+                onReady = { duration -> if (duration > 0) onDuration(duration.coerceAtLeast(2_000)) },
             )
         }
     }
@@ -536,37 +520,22 @@ internal fun StoryMusic(
     LaunchedEffect(sound.totalMs) {
         if (sound.totalMs > 0) onDuration(theme.windowMs(sound.totalMs))
     }
-    val pausedNow = androidx.compose.runtime.rememberUpdatedState(paused)
-    var view by remember { mutableStateOf<VideoView?>(null) }
-    LaunchedEffect(paused, view, videoReady) {
-        val v = view ?: return@LaunchedEffect
-        if (!videoReady) return@LaunchedEffect
-        if (paused) v.pause() else v.start()
-    }
-    DisposableEffect(theme) { onDispose { view?.stopPlayback() } }
-
     val meta = playback?.metadata
     Box(
         modifier.background(Brush.verticalGradient(listOf(Color(0xFF2A1B5E), Color(0xFF0B0B14)))),
         contentAlignment = Alignment.Center,
     ) {
         if (useVideo && videoUrl != null) {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { ctx ->
-                    VideoView(ctx).apply {
-                        setVideoURI(android.net.Uri.parse(videoUrl))
-                        setOnPreparedListener { player ->
-                            player.isLooping = false
-                            if (theme.startSeconds > 0) player.seekTo(theme.startSeconds * 1000)
-                            if (duration > 0) onDuration(theme.windowMs(duration))
-                            videoReady = true
-                            if (!pausedNow.value) start()
-                        }
-                        setOnErrorListener { _, _, _ -> videoFailed = true; true }
-                        view = this
-                    }
+            StoryVideoSurface(
+                uri = android.net.Uri.parse(videoUrl),
+                startMs = theme.startSeconds * 1000L,
+                paused = paused,
+                muted = false,
+                onReady = { duration ->
+                    if (duration > 0) onDuration(theme.windowMs(duration))
+                    videoReady = true
                 },
+                onFailed = { videoFailed = true },
             )
             if (!videoReady) CircularProgressIndicator(color = Color.White, modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
             // Title and artist over the picture, readable on any scene.

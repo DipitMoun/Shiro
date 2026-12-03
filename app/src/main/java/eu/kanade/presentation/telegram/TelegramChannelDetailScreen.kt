@@ -77,6 +77,7 @@ fun TelegramChannelDetailScreen(
     onOpenUnresolved: () -> Unit,
     onWorkClick: (TelegramWorkUi) -> Unit,
     onRecognizeWork: (TelegramWorkUi) -> Unit,
+    onUpdateWork: (TelegramWorkUi) -> Unit,
     onRenameWork: (TelegramWorkUi, String) -> Unit,
     onMergeWork: (TelegramWorkUi, TelegramWorkUi) -> Unit,
     onSeparateWork: (TelegramWorkUi) -> Unit,
@@ -254,6 +255,7 @@ fun TelegramChannelDetailScreen(
                         work = work,
                         onClick = { onWorkClick(work) },
                         onRecognize = { onRecognizeWork(work) },
+                        onUpdate = { onUpdateWork(work) },
                         onRename = {
                             renameWork = work
                         },
@@ -382,6 +384,7 @@ private fun TelegramWorkGridCard(
     work: TelegramWorkUi,
     onClick: () -> Unit,
     onRecognize: () -> Unit,
+    onUpdate: () -> Unit,
     onRename: () -> Unit,
     onMerge: () -> Unit,
     onSeparate: () -> Unit,
@@ -504,6 +507,13 @@ private fun TelegramWorkGridCard(
                 onClick = {
                     menuExpanded = false
                     onClick()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Mettre à jour") },
+                onClick = {
+                    menuExpanded = false
+                    onUpdate()
                 },
             )
             DropdownMenuItem(

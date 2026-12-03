@@ -26,10 +26,6 @@ data class TelegramSavedWork(
     val sourceTitle: String? = null,
     /** Entrée de bibliothèque associée (animé ou manga). */
     val libraryId: Long? = null,
-    /** Veille automatique de cette œuvre. */
-    val watchEnabled: Boolean = false,
-    val watchIntervalMinutes: Int = 60,
-    val lastWatchAt: Long = 0L,
     /** Métadonnées AniList (facultatives, jamais bloquantes). */
     val resolution: TelegramResolvedWork? = null,
 ) {

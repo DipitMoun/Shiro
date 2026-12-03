@@ -15,8 +15,8 @@ import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 
-/** Résultat d'une passe de veille, utilisé pour la notification. */
-data class TelegramWatchUpdate(
+/** Nouveaux fichiers d'une œuvre sauvegardée après la synchro quotidienne, pour la notification. */
+data class TelegramSavedWorkUpdate(
     val workId: String,
     val title: String,
     val added: Int,
@@ -40,15 +40,6 @@ class TelegramSavedWorkManager(
         val updated = work.copy(title = clean)
         store.save(updated)
         importer.updateSavedWorkEntry(updated)
-    }
-
-    suspend fun setWatch(work: TelegramSavedWork, enabled: Boolean, intervalMinutes: Int) {
-        store.save(
-            work.copy(
-                watchEnabled = enabled,
-                watchIntervalMinutes = intervalMinutes.coerceIn(MIN_WATCH_MINUTES, MAX_WATCH_MINUTES),
-            ),
-        )
     }
 
     suspend fun delete(work: TelegramSavedWork) {
@@ -121,32 +112,25 @@ class TelegramSavedWorkManager(
     }
 
     /**
-     * Passe de veille : traite les œuvres dont l'intervalle est écoulé.
-     *
-     * @param syncChannels vrai si la synchro globale n'a pas déjà rafraîchi les
-     *        index (mode veille seule).
+     * Après la synchro quotidienne des canaux : chaque œuvre sauvegardée reprend les nouveaux
+     * fichiers trouvés dans les index (sans relire les canaux, c'est déjà fait).
      */
-    suspend fun runDue(syncChannels: Boolean = false): List<TelegramWatchUpdate> =
+    suspend fun refreshAll(syncChannels: Boolean = false): List<TelegramSavedWorkUpdate> =
         withContext(Dispatchers.IO) {
             mutex.withLock {
-                val now = System.currentTimeMillis()
-                val due = store.snapshot().filter { work ->
-                    work.watchEnabled && isDue(work, now)
-                }
-
-                due.mapNotNull { work ->
+                store.snapshot().mapNotNull { work ->
                     val before = work.files.size
                     val refreshed = runCatching {
                         refreshLocked(work, syncChannels)
                     }.getOrElse {
-                        logcat(LogPriority.WARN, it) { "Veille Telegram impossible : ${work.title}" }
+                        logcat(LogPriority.WARN, it) { "Mise à jour Telegram impossible : ${work.title}" }
                         work
                     }
 
-                    store.save(refreshed.copy(lastWatchAt = now))
+                    if (refreshed != work) store.save(refreshed)
                     val added = refreshed.files.size - before
                     if (added > 0) {
-                        TelegramWatchUpdate(workId = work.id, title = refreshed.title, added = added)
+                        TelegramSavedWorkUpdate(workId = work.id, title = refreshed.title, added = added)
                     } else {
                         null
                     }
@@ -269,12 +253,6 @@ class TelegramSavedWorkManager(
         return if (files == work.files) work else work.copy(files = files)
     }
 
-    private fun isDue(work: TelegramSavedWork, now: Long): Boolean {
-        if (work.lastWatchAt <= 0L) return true
-        val intervalMs = work.watchIntervalMinutes.coerceAtLeast(MIN_WATCH_MINUTES) * 60_000L
-        return now - work.lastWatchAt >= intervalMs
-    }
-
     private fun TelegramIndexedFile.toSavedFile(): TelegramSavedFile = TelegramSavedFile(
         chatId = chatId,
         messageId = messageId,
@@ -294,9 +272,4 @@ class TelegramSavedWorkManager(
         language = language,
         variant = variant,
     )
-
-    companion object {
-        const val MIN_WATCH_MINUTES = 15
-        const val MAX_WATCH_MINUTES = 24 * 60
-    }
 }

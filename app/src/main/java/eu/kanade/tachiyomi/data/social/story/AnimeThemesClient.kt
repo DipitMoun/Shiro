@@ -55,6 +55,9 @@ data class ThemeDetails(
     val videoUrl: String? = null,
 )
 
+/** A video file of a theme: [height] is null when AnimeThemes does not say. */
+data class ThemeVideo(val link: String, val height: Int?, val noCredits: Boolean)
+
 /** One theme as AnimeThemes returns it, before it is turned into an option or a playable theme. */
 data class ParsedTheme(
     val id: Long,
@@ -62,10 +65,14 @@ data class ParsedTheme(
     val songTitle: String?,
     val artist: String?,
     val audioLink: String?,
-    val videoLink: String?,
+    /** Video files, the lightest first. */
+    val videos: List<ThemeVideo> = emptyList(),
     /** "OP", "ED" or "IN" (insert song). */
     val type: String = slug.take(2).uppercase(),
 ) {
+    /** The file played first: the lightest. */
+    val videoLink: String? get() = videos.firstOrNull()?.link
+
     fun toOption() = ThemeOption(id, slug, songTitle, artist)
 
     fun toDetails() = ThemeDetails(
@@ -96,7 +103,7 @@ object AnimeThemesGraphQl {
                 performances { artist { ... on Artist { name { main } } } }
               }
               animethemeentries {
-                videos { nodes { link audio { link } } }
+                videos { nodes { link resolution nc audio { link } } }
               }
             }
           }
@@ -119,7 +126,7 @@ object AnimeThemesGraphQl {
                 performances { artist { ... on Artist { name { main } } } }
               }
               animethemeentries {
-                videos { nodes { link audio { link } } }
+                videos { nodes { link resolution nc audio { link } } }
               }
             }
           }
@@ -206,11 +213,24 @@ object AnimeThemesGraphQl {
                 artist = ((song?.get("performances") as? JsonArray).orEmpty()
                     .firstNotNullOfOrNull { it.asObject()?.get("artist").asObject()?.get("name").asObject()?.get("main").asString() }),
                 audioLink = videos.firstNotNullOfOrNull { it["audio"].asObject()?.get("link").asString()?.takeIf(::isHttp) },
-                videoLink = videos.mapNotNull { it["link"].asString()?.takeIf(::isHttp) }
-                    .let { links -> links.firstOrNull { it.contains("-NC") } ?: links.firstOrNull() },
+                videos = videoOptions(videos),
             )
         }
     }
+
+    /**
+     * The video files of a theme, the lightest first: a clip starts at once on a weak network, and
+     * the player lets the user go up to a sharper version. At equal height the version without
+     * credits comes first. A height AnimeThemes does not give is taken as full HD (the usual case).
+     */
+    private fun videoOptions(videos: List<JsonObject>): List<ThemeVideo> = videos
+        .mapNotNull { node ->
+            val link = node["link"].asString()?.takeIf(::isHttp) ?: return@mapNotNull null
+            val clean = link.contains("-NC") || node["nc"].asString() == "true"
+            ThemeVideo(link, node["resolution"].asLong()?.toInt(), clean)
+        }
+        .distinctBy { it.link }
+        .sortedWith(compareBy<ThemeVideo> { it.height ?: 1080 }.thenByDescending { it.noCredits })
 
     private fun isHttp(url: String) = url.startsWith("https://") || url.startsWith("http://")
 

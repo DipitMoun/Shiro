@@ -48,9 +48,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -107,14 +105,12 @@ fun TelegramScreen(
     onRenameWork: (String, String) -> Unit,
     onResyncWork: (String) -> Unit,
     onDeleteWork: (String) -> Unit,
-    onSetWatch: (String, Boolean, Int) -> Unit,
     onResolveWork: (String, String?) -> Unit,
 ) {
     val sync = state.syncState
 
     var renameWork by remember { mutableStateOf<TelegramSavedWork?>(null) }
     var deleteWork by remember { mutableStateOf<TelegramSavedWork?>(null) }
-    var watchWork by remember { mutableStateOf<TelegramSavedWork?>(null) }
     var anilistWork by remember { mutableStateOf<TelegramSavedWork?>(null) }
 
     // L'onglet peut être mesuré sans hauteur maximale pendant une transition
@@ -184,7 +180,6 @@ fun TelegramScreen(
                             onRenameWork = { renameWork = it },
                             onResyncWork = onResyncWork,
                             onDeleteWork = { deleteWork = it },
-                            onWatchWork = { watchWork = it },
                             onAniListWork = { anilistWork = it },
                         )
                     }
@@ -210,17 +205,6 @@ fun TelegramScreen(
                 onConfirm = {
                     deleteWork = null
                     onDeleteWork(work.id)
-                },
-            )
-        }
-
-        watchWork?.let { work ->
-            WatchWorkDialog(
-                work = work,
-                onDismiss = { watchWork = null },
-                onConfirm = { enabled, minutes ->
-                    watchWork = null
-                    onSetWatch(work.id, enabled, minutes)
                 },
             )
         }
@@ -693,7 +677,6 @@ private fun IdleContent(
     onRenameWork: (TelegramSavedWork) -> Unit,
     onResyncWork: (String) -> Unit,
     onDeleteWork: (TelegramSavedWork) -> Unit,
-    onWatchWork: (TelegramSavedWork) -> Unit,
     onAniListWork: (TelegramSavedWork) -> Unit,
 ) {
     var section by rememberSaveable { mutableStateOf(0) }
@@ -792,7 +775,6 @@ private fun IdleContent(
                                 onRename = { onRenameWork(work) },
                                 onResync = { onResyncWork(work.id) },
                                 onDelete = { onDeleteWork(work) },
-                                onWatch = { onWatchWork(work) },
                                 onMetadata = { onAniListWork(work) },
                             )
                         }
@@ -932,7 +914,6 @@ private fun SavedWorkCard(
     onRename: () -> Unit,
     onResync: () -> Unit,
     onDelete: () -> Unit,
-    onWatch: () -> Unit,
     onMetadata: () -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -997,13 +978,6 @@ private fun SavedWorkCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
                     )
-                    if (work.watchEnabled) {
-                        Text(
-                            text = "Veille ${formatInterval(work.watchIntervalMinutes)}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.tertiary,
-                        )
-                    }
                     work.resolution?.let { resolved ->
                         Text(
                             text = "${providerLabel(resolved.provider)} ${resolved.year?.let { "· $it" } ?: ""}",
@@ -1040,13 +1014,6 @@ private fun SavedWorkCard(
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text(if (work.watchEnabled) "Veille (activée)" else "Veille") },
-                        onClick = {
-                            menuExpanded = false
-                            onWatch()
-                        },
-                    )
-                    DropdownMenuItem(
                         text = { Text("Métadonnées") },
                         onClick = {
                             menuExpanded = false
@@ -1064,12 +1031,6 @@ private fun SavedWorkCard(
             }
         }
     }
-}
-
-private fun formatInterval(minutes: Int): String = when {
-    minutes < 60 -> "$minutes min"
-    minutes % (24 * 60) == 0 -> "${minutes / (24 * 60)} j"
-    else -> "${minutes / 60} h"
 }
 
 private fun providerLabel(provider: String?): String {
@@ -1122,57 +1083,6 @@ private fun DeleteWorkDialog(
         text = { Text("« ${work.title} » sera retirée de la bibliothèque et des œuvres Telegram.") },
         confirmButton = {
             TextButton(onClick = onConfirm) { Text("Supprimer") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Annuler") }
-        },
-    )
-}
-
-@Composable
-private fun WatchWorkDialog(
-    work: TelegramSavedWork,
-    onDismiss: () -> Unit,
-    onConfirm: (Boolean, Int) -> Unit,
-) {
-    var enabled by remember(work.id) { mutableStateOf(work.watchEnabled) }
-    var interval by remember(work.id) { mutableStateOf(work.watchIntervalMinutes) }
-    val intervals = listOf(15, 60, 6 * 60, 24 * 60)
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Veille de l'œuvre") },
-        text = {
-            Column {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Activer la veille", modifier = Modifier.weight(1f))
-                    Switch(checked = enabled, onCheckedChange = { enabled = it })
-                }
-                if (enabled) {
-                    intervals.forEach { minutes ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { interval = minutes },
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(
-                                selected = interval == minutes,
-                                onClick = { interval = minutes },
-                            )
-                            Text(formatInterval(minutes))
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(enabled, interval) }) {
-                Text("Enregistrer")
-            }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Annuler") }

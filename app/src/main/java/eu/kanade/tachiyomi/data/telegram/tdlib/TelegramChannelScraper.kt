@@ -1,6 +1,11 @@
 package eu.kanade.tachiyomi.data.telegram.tdlib
 
 import eu.kanade.tachiyomi.data.telegram.TelegramLog
+import eu.kanade.tachiyomi.data.telegram.index.TelegramContextEntry
+import eu.kanade.tachiyomi.data.telegram.timeline.TelegramTimelineReader
+import eu.kanade.tachiyomi.data.telegram.timeline.TimelineFloodWait
+import eu.kanade.tachiyomi.data.telegram.timeline.TimelinePage
+import eu.kanade.tachiyomi.data.telegram.timeline.TimelinePageSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -195,6 +200,7 @@ class TelegramChannelScraper(
 
         val client = authManager.requireClient()
         val files = mutableListOf<TelegramFileMetadata>()
+        val contexts = mutableListOf<TelegramContextEntry>()
         val seenMessageIds = mutableSetOf<Long>()
 
         // from_message_id = 0 ne renvoie que le dernier message dans cette
@@ -269,6 +275,7 @@ class TelegramChannelScraper(
                 }
 
                 scannedMessages++
+                message.toContext()?.let { contexts.add(it) }
                 val metadata = message.toFileMetadata()
                 if (metadata != null) {
                     files.add(metadata)
@@ -309,7 +316,236 @@ class TelegramChannelScraper(
             oldestMessageId = oldestMessageId.takeIf { it != Long.MAX_VALUE } ?: fromMessageId,
             newestMessageId = newestMessageId,
             reachedStart = reachedStart,
+            contexts = contexts.distinctBy { it.messageId },
         )
+    }
+
+    /**
+     * Lit un canal par type de message (documents, vidéos ou images d'annonce) grâce à la
+     * recherche filtrée de Telegram : seuls les messages de ce type sont renvoyés, sans les
+     * discussions ni les stickers. Parcours du plus récent au plus ancien.
+     *
+     * @param fromMessageId point de départ ; 0 = message le plus récent. C'est le curseur de reprise.
+     * @param stopAtOrBelow s'arrête en atteignant un message déjà connu (lecture des nouveautés).
+     * @param maxMessages nombre maximal de messages lus dans cet appel (la suite reprend au curseur).
+     */
+    suspend fun crawl(
+        channelId: Long,
+        filter: TelegramMessageFilter,
+        fromMessageId: Long,
+        stopAtOrBelow: Long = 0L,
+        maxMessages: Int,
+        onPage: ((read: Int) -> Unit)? = null,
+    ): TelegramCrawlResult = withContext(Dispatchers.IO) {
+        val client = authManager.requireClient()
+        val files = mutableListOf<TelegramFileMetadata>()
+        val contexts = mutableListOf<TelegramContextEntry>()
+        var cursor = fromMessageId
+        var read = 0
+        var oldest = Long.MAX_VALUE
+        var newest = 0L
+        var reachedStart = false
+        var reachedKnown = false
+        var pages = 0
+        while (read < maxMessages) {
+            val page = client.sendAwait<TdApi.FoundChatMessages>(
+                TdApi.SearchChatMessages(
+                    channelId,
+                    null,
+                    "",
+                    null,
+                    cursor,
+                    0,
+                    MAX_PAGE_SIZE,
+                    filter.toTdApi(),
+                ),
+            )
+            pages++
+            if (page.messages.isEmpty()) {
+                reachedStart = true
+                break
+            }
+            for (message in page.messages) {
+                if (stopAtOrBelow > 0L && message.id <= stopAtOrBelow) {
+                    reachedKnown = true
+                    break
+                }
+                read++
+                oldest = minOf(oldest, message.id)
+                newest = maxOf(newest, message.id)
+                if (filter == TelegramMessageFilter.PHOTO) {
+                    message.toContext()?.let(contexts::add)
+                } else {
+                    message.toFileMetadata()?.let(files::add)
+                }
+            }
+            onPage?.invoke(read)
+            if (reachedKnown) break
+            val next = page.nextFromMessageId
+            if (next == 0L || next == cursor) {
+                reachedStart = true
+                break
+            }
+            cursor = next
+        }
+        TelegramLog.i(
+            "scraper",
+            "lecture chatId=$channelId type=$filter depuis=$fromMessageId pages=$pages lus=$read fichiers=${files.size} " +
+                "annonces=${contexts.size} début=$reachedStart déjà_connu=$reachedKnown",
+        )
+        TelegramCrawlResult(
+            files = files.distinctBy { it.messageId },
+            contexts = contexts.distinctBy { it.messageId },
+            read = read,
+            oldestMessageId = oldest.takeIf { it != Long.MAX_VALUE } ?: 0L,
+            newestMessageId = newest,
+            reachedStart = reachedStart,
+        )
+    }
+
+    /** Dernier message du canal (identifiant et date en secondes), ou null pour un canal vide. */
+    suspend fun lastMessage(channelId: Long): Pair<Long, Long>? = withContext(Dispatchers.IO) {
+        val chat = authManager.requireClient().sendAwait<TdApi.Chat>(TdApi.GetChat(channelId))
+        chat.lastMessage?.let { it.id to it.date.toLong() }
+    }
+
+    /** Premier message du canal (identifiant et date en secondes) : le jour de création, en pratique. */
+    suspend fun firstMessage(channelId: Long): Pair<Long, Long>? = withContext(Dispatchers.IO) {
+        val client = authManager.requireClient()
+        // Les messages plus récents que le message serveur n° 1, en partant de lui.
+        val page = client.sendAwait<TdApi.Messages>(
+            TdApi.GetChatHistory(channelId, TelegramTimelineReader.MESSAGE_STEP, -99, 100, false),
+        )
+        page.messages.minByOrNull { it.id }?.let { it.id to it.date.toLong() }
+    }
+
+    /**
+     * Accès filtré « vers l'avant » pour la lecture chronologique : les messages d'un type plus
+     * récents que l'identifiant donné. Un « attends » de Telegram devient [TimelineFloodWait].
+     */
+    fun timelineSource(channelId: Long): TimelinePageSource<TelegramTimelineItem> =
+        object : TimelinePageSource<TelegramTimelineItem> {
+            override suspend fun page(filter: String, fromId: Long): TimelinePage<TelegramTimelineItem> {
+                val type = TelegramMessageFilter.valueOf(filter)
+                val found = try {
+                    authManager.requireClient().sendAwait<TdApi.FoundChatMessages>(
+                        TdApi.SearchChatMessages(channelId, null, "", null, fromId, -99, 100, type.toTdApi()),
+                    )
+                } catch (e: TelegramTdlibException) {
+                    if (e.code != 429) throw e
+                    val seconds = RETRY_AFTER.find(e.message)?.groupValues?.get(1)?.toLongOrNull() ?: 5L
+                    throw TimelineFloodWait(seconds)
+                }
+                return TimelinePage(found.messages.map { it.toTimelineItem() })
+            }
+
+            override fun idOf(message: TelegramTimelineItem): Long = message.id
+        }
+
+    private fun TdApi.Message.toTimelineItem(): TelegramTimelineItem {
+        val topic = (topicId as? TdApi.MessageTopicForum)?.forumTopicId?.toLong() ?: 0L
+        val photo = content as? TdApi.MessagePhoto
+        return TelegramTimelineItem(
+            id = id,
+            date = date.toLong(),
+            threadId = topic,
+            albumId = mediaAlbumId,
+            image = photo != null,
+            caption = photo?.caption?.text?.trim()?.take(TIMELINE_CAPTION_CHARS).orEmpty(),
+            file = if (photo == null) toFileMetadata() else null,
+        )
+    }
+
+    /** Nombre de messages d'un type dans le canal, selon Telegram (approximatif), ou null. */
+    suspend fun count(channelId: Long, filter: TelegramMessageFilter): Int? = withContext(Dispatchers.IO) {
+        runCatching {
+            authManager.requireClient()
+                .sendAwait<TdApi.Count>(TdApi.GetChatMessageCount(channelId, null, filter.toTdApi(), false))
+                .count
+        }.onFailure {
+            TelegramLog.w("scraper", "comptage impossible chatId=$channelId type=$filter: ${it.message}")
+        }.getOrNull()
+    }
+
+    private fun TelegramMessageFilter.toTdApi(): TdApi.SearchMessagesFilter = when (this) {
+        TelegramMessageFilter.DOCUMENT -> TdApi.SearchMessagesFilterDocument()
+        TelegramMessageFilter.VIDEO -> TdApi.SearchMessagesFilterVideo()
+        TelegramMessageFilter.PHOTO -> TdApi.SearchMessagesFilterPhoto()
+    }
+
+    /** Le texte d'un message d'annonce (texte seul, ou légende d'une image), sinon null. */
+    private fun TdApi.Message.toContext(): TelegramContextEntry? {
+        val text = when (val c = content) {
+            is TdApi.MessageText -> c.text.text
+            is TdApi.MessagePhoto -> c.caption.text
+            else -> return null
+        }.trim()
+        if (text.length < 3) return null
+        return TelegramContextEntry(
+            messageId = id,
+            text = text.take(CONTEXT_MAX_CHARS),
+            threadId = (topicId as? TdApi.MessageTopicForum)?.forumTopicId?.toLong() ?: 0L,
+        )
+    }
+
+    /**
+     * Relit les messages d'annonce entre [newestMessageId] et [oldestMessageId] (bornes comprises),
+     * sans rien d'autre : sert à retrouver l'œuvre des fichiers orphelins d'un index déjà construit.
+     */
+    suspend fun scanContexts(
+        channelId: Long,
+        newestMessageId: Long,
+        oldestMessageId: Long,
+        maxPages: Int = 80,
+    ): List<TelegramContextEntry> = withContext(Dispatchers.IO) {
+        val client = authManager.requireClient()
+        val found = LinkedHashMap<Long, TelegramContextEntry>()
+        var cursor = newestMessageId
+        repeat(maxPages) {
+            val page = client.sendAwait<TdApi.Messages>(
+                TdApi.GetChatHistory(channelId, cursor, 0, MAX_PAGE_SIZE, false),
+            )
+            if (page.messages.isEmpty()) return@withContext found.values.toList()
+            var pageOldest = Long.MAX_VALUE
+            for (message in page.messages) {
+                pageOldest = minOf(pageOldest, message.id)
+                if (message.id in oldestMessageId..newestMessageId) {
+                    message.toContext()?.let { found[it.messageId] = it }
+                }
+            }
+            if (pageOldest <= oldestMessageId || pageOldest == cursor) return@withContext found.values.toList()
+            cursor = pageOldest
+        }
+        found.values.toList()
+    }
+
+    /**
+     * Diagnostic : décrit les messages autour de [messageId] (type, texte ou nom de fichier), y
+     * compris ceux sans fichier que le scan ignore. Sert à comprendre où se trouve le nom de l'œuvre
+     * d'un chapitre orphelin. Lecture seule, une ligne par message, du plus récent au plus ancien.
+     */
+    suspend fun describeAround(
+        channelId: Long,
+        messageId: Long,
+        newer: Int = 12,
+        older: Int = 6,
+    ): List<String> = withContext(Dispatchers.IO) {
+        val client = authManager.requireClient()
+        val page = client.sendAwait<TdApi.Messages>(
+            TdApi.GetChatHistory(channelId, messageId, -newer, newer + older + 1, false),
+        )
+        page.messages.map { message ->
+            val text = when (val c = message.content) {
+                is TdApi.MessageText -> "texte=" + c.text.text
+                is TdApi.MessagePhoto -> "légende=" + c.caption.text
+                is TdApi.MessageDocument -> "nom=" + c.document.fileName + " légende=" + c.caption.text
+                is TdApi.MessageVideo -> "nom=" + c.video.fileName + " légende=" + c.caption.text
+                else -> ""
+            }
+            val mark = if (message.id == messageId) "*" else " "
+            "$mark msg=${message.id} ${message.content::class.java.simpleName} " +
+                TelegramLog.clip(text.replace('\n', ' '), 160)
+        }
     }
 
     /**
@@ -482,6 +718,7 @@ class TelegramChannelScraper(
             date = date.toLong(),
             messageThreadId = (topicId as? TdApi.MessageTopicForum)?.forumTopicId?.toLong() ?: 0L,
             isChannelPost = isChannelPost,
+            albumId = mediaAlbumId,
         )
     }
 
@@ -531,6 +768,9 @@ class TelegramChannelScraper(
         const val DEFAULT_MESSAGE_LIMIT = 200
         const val PHOTO_TIMEOUT_MS = 15_000L
         const val MAX_PAGE_SIZE = 100
+        const val CONTEXT_MAX_CHARS = 300
+        const val TIMELINE_CAPTION_CHARS = 1000
+        val RETRY_AFTER = Regex("""retry after (\d+)""", RegexOption.IGNORE_CASE)
         const val SEARCH_LIMIT = 200
         const val MAX_FILENAME_LENGTH = 180
 
@@ -594,6 +834,8 @@ data class TelegramFileMetadata(
     val date: Long = 0L,
     val messageThreadId: Long = 0L,
     val isChannelPost: Boolean = false,
+    /** Fichiers envoyés ensemble (album Telegram) : même valeur non nulle. */
+    val albumId: Long = 0L,
 )
 
 data class TelegramChannelInfo(
@@ -617,6 +859,38 @@ data class TelegramScanResult(
     /** Message le plus récent vu (utile pour la synchro incrémentale). */
     val newestMessageId: Long,
     /** Vrai si le début de l'historique a été atteint (pas une limite). */
+    val reachedStart: Boolean,
+    /** Messages d'annonce rencontrés (texte, ou image avec légende), sans fichier de lecture. */
+    val contexts: List<TelegramContextEntry> = emptyList(),
+)
+
+/**
+ * Un message de la lecture chronologique : une image (annonce possible, légende éventuellement
+ * vide) ou un fichier ; ni l'un ni l'autre pour un contenu inattendu (ignoré).
+ */
+data class TelegramTimelineItem(
+    val id: Long,
+    /** Secondes depuis 1970. */
+    val date: Long,
+    val threadId: Long,
+    val albumId: Long,
+    val image: Boolean,
+    val caption: String,
+    val file: TelegramFileMetadata?,
+)
+
+/** Types de messages lus séparément : les fichiers, et les images qui annoncent une œuvre. */
+enum class TelegramMessageFilter { DOCUMENT, VIDEO, PHOTO }
+
+/** Résultat d'une lecture filtrée ([TelegramChannelScraper.crawl]). */
+data class TelegramCrawlResult(
+    val files: List<TelegramFileMetadata>,
+    val contexts: List<TelegramContextEntry>,
+    val read: Int,
+    /** Plus vieux message lu : curseur de reprise. 0 si rien n'a été lu. */
+    val oldestMessageId: Long,
+    val newestMessageId: Long,
+    /** Vrai quand le début du canal est atteint pour ce type de message. */
     val reachedStart: Boolean,
 )
 

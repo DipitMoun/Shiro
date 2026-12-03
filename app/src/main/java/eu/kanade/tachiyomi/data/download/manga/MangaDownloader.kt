@@ -11,6 +11,7 @@ import eu.kanade.tachiyomi.data.cache.ChapterCache
 import eu.kanade.tachiyomi.data.download.manga.model.MangaDownload
 import eu.kanade.tachiyomi.data.library.manga.MangaLibraryUpdateNotifier
 import eu.kanade.tachiyomi.data.notification.NotificationHandler
+import eu.kanade.tachiyomi.data.telegram.TelegramLog
 import eu.kanade.tachiyomi.data.telegram.TelegramUrls
 import eu.kanade.tachiyomi.data.telegram.source.TelegramMangaSource
 import eu.kanade.tachiyomi.data.telegram.tdlib.TelegramAuthManager
@@ -343,9 +344,11 @@ class MangaDownloader(
         download: MangaDownload,
         mangaDir: UniFile,
         chapterDirname: String,
+        fileUrl: String = download.chapter.url,
     ) {
-        val ref = TelegramUrls.parseFile(download.chapter.url)
+        val ref = TelegramUrls.parseFile(fileUrl)
         if (ref == null) {
+            TelegramLog.w("download", "référence invalide: url=$fileUrl")
             download.status = MangaDownload.State.ERROR
             notifier.onError(
                 "Référence Telegram invalide",
@@ -374,13 +377,19 @@ class MangaDownloader(
         val downloader: TelegramDownloader = Injekt.get()
         val authManager: TelegramAuthManager = Injekt.get()
 
-        val fileId = if (ref.messageId > 0L && ref.chatId != null) {
-            downloader.resolveFileId(ref.chatId, ref.messageId) ?: ref.fileId
+        val resolvedFileId = if (ref.messageId > 0L && ref.chatId != null) {
+            downloader.resolveFileId(ref.chatId, ref.messageId)
         } else {
-            ref.fileId
+            null
         }
+        val fileId = resolvedFileId ?: ref.fileId
+        TelegramLog.i(
+            "download",
+            "chapitre \"${TelegramLog.clip(download.chapter.name)}\" de \"${TelegramLog.clip(download.manga.title)}\" " +
+                "chat=${ref.chatId} message=${ref.messageId} fileId_index=${ref.fileId} fileId_résolu=$resolvedFileId",
+        )
 
-        val progressPage = Page(0, download.chapter.url)
+        val progressPage = Page(0, fileUrl)
         download.pages = listOf(progressPage)
 
         try {
@@ -413,6 +422,7 @@ class MangaDownloader(
         } catch (e: Throwable) {
             if (e is CancellationException) throw e
             logcat(LogPriority.ERROR, e) { "Téléchargement Telegram échoué : $targetName" }
+            TelegramLog.e("download", "chapitre $targetName échoué: ${e.javaClass.simpleName} ${e.message}", e)
             target.delete()
             download.status = MangaDownload.State.ERROR
             notifier.onError(
@@ -455,12 +465,18 @@ class MangaDownloader(
         }
 
         val tmpDir = mangaDir.createDirectory(chapterDirname + TMP_DIR_SUFFIX)!!
+        TelegramLog.i(
+            "download-manga",
+            "début \"${TelegramLog.clip(download.manga.title)}\" ${TelegramLog.clip(download.chapter.name)} " +
+                "source=${download.source.name} (${download.source.id}) url=${TelegramLog.clip(download.chapter.url, 120)}",
+        )
 
         try {
             // If the page list already exists, start from the file
             val pageList = download.pages ?: run {
                 // Otherwise, pull page list from network and add them to download object
                 val pages = download.source.getPageList(download.chapter.toSChapter())
+                TelegramLog.i("download-manga", "liste de pages: ${pages.size} page(s) via ${download.source.name}")
 
                 if (pages.isEmpty()) {
                     throw Exception(context.stringResource(MR.strings.page_list_empty_error))
@@ -517,6 +533,11 @@ class MangaDownloader(
 
             // Do after download completes
             if (!isDownloadSuccessful(download, tmpDir)) {
+                TelegramLog.w(
+                    "download-manga",
+                    "incomplet: pages en erreur=${pageList.count { it.status == Page.State.ERROR }}/${pageList.size} " +
+                        "(${download.source.name})",
+                )
                 download.status = MangaDownload.State.ERROR
                 return
             }
@@ -543,6 +564,7 @@ class MangaDownloader(
             if (error is CancellationException) throw error
             // If the page list threw, it will resume here
             logcat(LogPriority.ERROR, error)
+            TelegramLog.e("download-manga", "échec (${download.source.name}): ${error.javaClass.simpleName} ${error.message}", error)
             download.status = MangaDownload.State.ERROR
             notifier.onError(error.message, download.chapter.name, download.manga.title, download.manga.id)
         }
@@ -767,7 +789,9 @@ class MangaDownloader(
             .mapNotNull { track ->
                 track.remoteUrl.takeUnless { url -> url.isBlank() }?.trim()
             }
-            .plus(source.getChapterUrl(chapter.toSChapter()).trim())
+            // Une source multi-source n'a pas d'adresse web : son lien ne se construit pas, on s'en passe.
+            .plus(runCatching { source.getChapterUrl(chapter.toSChapter()).trim() }.getOrNull())
+            .filterNotNull()
             .distinct()
 
         val comicInfo = getComicInfo(

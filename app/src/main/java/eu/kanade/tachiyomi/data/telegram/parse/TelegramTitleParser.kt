@@ -43,6 +43,8 @@ object TelegramTitleParser {
         val language: String? = null,
         val variant: String? = null,
         val confidence: Confidence = Confidence.NONE,
+        /** Numéro de tome (« T03 », « Tome 3 », « Vol. 3 ») quand le fichier n'a pas de chapitre. */
+        val volume: Int? = null,
     ) {
         val hasNumber: Boolean
             get() = episode != null || chapterStart != null
@@ -134,6 +136,7 @@ object TelegramTitleParser {
             language = language,
             variant = variant,
             confidence = confidence,
+            volume = numbers.volume.takeIf { chapterStart == null },
         )
     }
 
@@ -148,6 +151,7 @@ object TelegramTitleParser {
         val chapterStart: Int? = null,
         val chapterEnd: Int? = null,
         val bareNumber: Int? = null,
+        val volume: Int? = null,
     )
 
     private fun extractNumbers(raw: String, kind: Kind): Numbers? {
@@ -202,6 +206,12 @@ object TelegramTitleParser {
                 if (start != null && start > 0) {
                     return Numbers(chapterStart = start, chapterEnd = start)
                 }
+            }
+
+            // Un tome n'est pas un chapitre : il garde son propre numéro.
+            VOLUME_NUMBER.find(raw)?.let { match ->
+                val volume = match.groupValues[1].toIntOrNull()
+                if (volume != null && volume > 0) return Numbers(volume = volume)
             }
         }
 
@@ -281,6 +291,11 @@ object TelegramTitleParser {
     ): String {
         var title = text
 
+        // « 「@Canal」 » : le pseudo est dans des crochets d'angle, il ne reste pas dans le titre.
+        title = CORNER_BRACKET_BLOCK.replace(title) { match ->
+            if (match.groupValues[1].contains('@') || isTagBlock(match.groupValues[1])) " " else match.value
+        }
+
         // Retire les blocs décoratifs : [ @Canal ], ( VF ), [S01E04]…
         title = BRACKET_BLOCK.replace(title) { match ->
             if (isTagBlock(match.groupValues[1])) " " else match.value
@@ -332,6 +347,11 @@ object TelegramTitleParser {
 
         if (kind == Kind.DOCUMENT) {
             title = DOCUMENT_NOISE.replace(title, " ")
+            title = stripScanRelease(title)
+            // « Gintama (Hideaki SORACHI) », « Jujutsu Kaisen (Akutami » : l'auteur ou l'éditeur en fin
+            // de nom, parenthèse fermée ou non, n'est pas le titre.
+            val withoutTail = TRAILING_PAREN_GROUPS.replace(UNCLOSED_BRACKET_TAIL.replace(title, " ").trimEnd(), "")
+            if (withoutTail.isNotBlank()) title = withoutTail
         }
 
         // Retire la variante « V » isolée issue d'un nom tronqué.
@@ -340,12 +360,42 @@ object TelegramTitleParser {
         return finalizeTitle(title)
     }
 
+    /**
+     * Noms de sorties de scans (« zone Blue Lock (Kaneshiro-Nomura) Digital- (PapriKa+ ») : on retire
+     * l'étiquette de l'équipe en tête, puis tout ce qui suit la première marque de sortie
+     * (Digital, 1499px, NEO RIP, PapriKa) avec les groupes d'auteur et d'éditeur qui la précèdent.
+     */
+    /**
+     * La ligne d'un message d'annonce qui porte le titre de l'œuvre, ou null si le message n'en
+     * donne pas : « Titre alternatif : X Titre original : Y » donne X, « Titre original : Y » ou une
+     * rubrique (« SYNOPSIS ») ne donnent rien, sinon c'est la première ligne qui compte.
+     */
+    fun announcementLine(text: String): String? {
+        ALTERNATIVE_TITLE.find(text)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+        val line = text.lineSequence().firstOrNull { it.isNotBlank() }?.trim() ?: return null
+        return if (ANNOUNCEMENT_LABEL.containsMatchIn(line)) null else line
+    }
+
+    private fun stripScanRelease(text: String): String {
+        var s = SCAN_TEAM_PREFIX.replace(text, "")
+        val marker = RELEASE_MARKER.find(s)
+        if (marker != null && marker.range.first > 2) {
+            s = s.substring(0, marker.range.first).trimEnd(' ', '[', '(', '-', '.', '_')
+            s = TRAILING_PAREN_GROUPS.replace(s, "")
+            s = TRAILING_LANGUAGE.replace(s, "")
+        }
+        return s
+    }
+
     private fun finalizeTitle(raw: String): String {
         var title = raw
             .replace('_', ' ')
             .replace(NON_TEXT, " ")
             .replace(MULTI_SPACE, " ")
             .trim()
+
+        // « Chapter 52ed7b » : un identifiant hexadécimal collé en fin de nom n'est pas le titre.
+        title = TRAILING_HEX_ID.replace(title, "").trim()
 
         // Une année entre parenthèses est une métadonnée, pas le titre.
         PAREN_YEAR.findAll(title).forEach { match ->
@@ -537,8 +587,14 @@ object TelegramTitleParser {
 
     private fun normalizeRaw(raw: String): String {
         if (raw.isBlank()) return ""
-        return raw
-            .replace(FILE_EXTENSION, " ")
+        var name = raw.replace(FILE_EXTENSION, " ")
+        // « Grand.Blue.Tome.01.FR-NoFace696 » : des points à la place des espaces.
+        if (name.count { it == '.' } >= 3 && name.count { it == '.' } > name.count { it == ' ' }) {
+            name = name.replace('.', ' ')
+        }
+        // « Gloutons.Dragons » : un point entre deux mots est une espace (« Dr.Stone » reste tel quel).
+        name = DOT_BETWEEN_WORDS.replace(name, " ")
+        return name
             .replace('_', ' ')
             .replace(MULTI_SPACE, " ")
             .trim()
@@ -614,8 +670,11 @@ object TelegramTitleParser {
         """(?i)\b(?:ch(?:apitre)?|chap)?\s*\.?\s*0*(\d{1,4}(?:\.\d{1,3})?)\s*[-–]\s*""" +
             """0*(\d{1,4}(?:\.\d{1,3})?)\b""",
     )
+    private val VOLUME_NUMBER = Regex(
+        """(?i)(?<![\p{L}\p{N}])(?:tomes?|volumes?|vol|t)\s*\.?\s*0*(\d{1,3})(?![\p{L}\p{N}])""",
+    )
     private val CHAPTER_NUMBER = Regex(
-        """(?i)(?:\b(?:chapitres?|chaps?|ch)\b|\bc\b)\s*\.?\s*[-–]?\s*""" +
+        """(?i)(?:\b(?:chapitres?|chaps?|ch)\b|\b(?:chapitre|chap|ch)(?=\d)|\bc\b|\bc(?=\d))\s*\.?\s*[-–]?\s*""" +
             """0*(\d{1,4}(?:\.\d{1,3})?)\b""",
     )
     private val BARE_AFTER_SEPARATOR = Regex("""(?:^|\s)[-–:|]\s*0*(\d{1,4})(?:\s|$)""")
@@ -631,7 +690,7 @@ object TelegramTitleParser {
     private val URL_TOKEN = Regex("""(?i)\b(?:https?://|www\.)\S+|\bt\.me/\S+""")
     private val AT_TOKEN = Regex("""@[A-Za-z0-9_]{3,32}""")
     private val FILE_EXTENSION = Regex(
-        """(?i)\.(?:mp4|mkv|avi|mov|webm|ts|m4v|cbz|zip|rar|7z|pdf|epub)(?=\s*[\]\)]?\s*$)""",
+        """(?i)\.(?:mp4|mkv|avi|mov|webm|ts|m4v|cbz|cbr|cb7|cbt|zip|rar|7z|pdf|epub|jpe?g|png|webp|gif)(?=\s*[\]\)]?\s*$)""",
     )
 
     private val CALL_TO_ACTION = Regex(
@@ -647,6 +706,25 @@ object TelegramTitleParser {
             """\b(?:chapitres?|chaps?|ch)\b\.?""",
     )
 
+    private val ALTERNATIVE_TITLE = Regex(
+        """(?iu)titre\s+alternatif\s*:\s*(.+?)(?=\s+titre\s+original\b|\s*[\r\n]|$)""",
+    )
+    private val ANNOUNCEMENT_LABEL = Regex(
+        """(?iu)^(?:titre\s+(?:original|alternatif)|synopsis|r[ée]sum[ée]|sommaire|infos?|informations?|""" +
+            """description|genres?|statut|auteurs?|pays|origine|[ée]pisodes?|diffusion|distribution|ann[ée]e|""" +
+            """studio|dur[ée]e|format|note)\b\s*(?::|$)""",
+    )
+    private val CORNER_BRACKET_BLOCK = Regex("""[「『【]([^」』】]*)[」』】]""")
+    private val SCAN_TEAM_PREFIX =Regex("""^\s*(?:zone|NNT|Scanfr|ScanFR)\s+""")
+    private val RELEASE_MARKER = Regex(
+        """(?i)\bdigital\b|\b\d{3,4}\s?px\b|\bneo[\s-]*rip\b|\bpapri\s*ka\b|\brip-club\b|""" +
+            """\bno\s?face\w*|\bebook\b|\bcbz\b""",
+    )
+    private val TRAILING_HEX_ID = Regex("""(?<=\s)(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{5,8}$""")
+    private val UNCLOSED_BRACKET_TAIL =Regex("""\s*\[[^\]]*$""")
+    private val DOT_BETWEEN_WORDS = Regex("""(?<=\p{L}{3})\.(?=\p{L}{3})""")
+    private val TRAILING_LANGUAGE =Regex("""(?i)\s+(?:fr|vf|vostfr|multi)\s*[-.]*\s*$""")
+    private val TRAILING_PAREN_GROUPS =Regex("""(?:\s*\([^)]*\)?)+\s*$""")
     private val PAREN_YEAR = Regex("""[\(\[]\s*(?:19|20)\d{2}\s*[\)\]]""")
 
     private val LANGUAGE_VOSTFR = Regex("""(?i)(?<![A-Z])(?:VOSTFR|VOSTA|VOST|SUBFR|SUB FR)(?![A-Z])""")
@@ -715,7 +793,8 @@ object TelegramTitleParser {
         Regex("""(?iu)\s*[-–:|]?\s*(?:vostfr|vf|vo)\s*non\s*$"""),
         Regex("""(?iu)\s*[-–:|]?\s*(?:vostfrnon|vfnon|vfconvertie|vostfrconvertie)\s*$"""),
         Regex("""(?iu)\s*[-–:|]?\s*non\s+convertie\s*$"""),
-        Regex("""(?iu)\s*\.(?:mp4|mkv|avi|mov|webm|ts|m4v)\s*$"""),
+        Regex("""(?iu)\s*\.(?:mp4|mkv|avi|mov|webm|ts|m4v|cbz|cbr|cb7|cbt|pdf|epub|zip|rar|7z)\s*$"""),
+        Regex("""(?iu)(?<=\S)\s*[-–:|]?\s*(?:sai?sons?|seasons?)\s*[-–:|]?\s*$"""),
         Regex("""\s*\(\s*\d*\s*$"""),
     )
 
@@ -727,7 +806,7 @@ object TelegramTitleParser {
     private val MULTI_DASH = Regex("""-+""")
 
     /** Préfixes d'upload : `[@HELLS_PARADISE_S02_FR]` ou `@kinemavf`. */
-    private val BRACKETED_UPLOADER_TAG = Regex("""\[\s*@[^\]]*]""")
+    private val BRACKETED_UPLOADER_TAG = Regex("""[\[「『【]\s*@[^\]」』】]*[\]」』】]""")
     private val UPLOADER_TAG = Regex("""@[A-Za-z0-9_]{2,}""")
 
     /** Légendes qui ne portent pas de titre exploitable. */

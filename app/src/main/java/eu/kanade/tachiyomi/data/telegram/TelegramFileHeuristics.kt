@@ -98,7 +98,29 @@ object TelegramFileHeuristics {
     /** Vrai si le titre lui-même est un nom de fichier d'export. */
     fun isGenericTitle(title: String): Boolean {
         val key = TelegramTitleParser.slug(title)
-        return GENERIC_TITLE.matches(key) || GENERIC_VIDEO_TITLE.matches(key) || isGibberish(title)
+        return GENERIC_TITLE.matches(key) || GENERIC_VIDEO_TITLE.matches(key) || isGibberish(title) || isJunkTitle(title)
+    }
+
+    /**
+     * Mot qui n'est jamais le nom d'une œuvre : un reste de nom de fichier (« ed2 », « T10 »,
+     * « Chapitre 86 », « IMG »), un seul caractère, ou un identifiant hexadécimal en minuscules
+     * (« dfc », « ecebbc »). Ces fichiers vont dans « À trier », jamais dans une fiche à eux.
+     */
+    fun isJunkTitle(title: String): Boolean {
+        val t = title.trim()
+        if (t.isEmpty()) return true
+        if (t.count { it.isLetterOrDigit() } <= 1) return true
+        if (JUNK_WORD.matches(t) || SECTION_HEADING.matches(t)) return true
+        // Une phrase de publicité ou d'aide n'est pas un titre d'œuvre.
+        // Les titres de light novels sont longs (« Hello, I am a Witch and my Crush Wants me to Make a
+        // Love Potion ») : seule une vraie page de texte ne peut pas être un titre.
+        if (t.length > 220 || t.split(' ').size > 32 || AD_TEXT.containsMatchIn(t)) return true
+        if (t.length == 2 && t.any { it.isDigit() }) return true
+        if (HEX_LOWER.matches(t)) {
+            val vowels = t.count { it in "aeiou" }
+            if (t.length >= 5 || vowels <= 1) return true
+        }
+        return false
     }
 
     /**
@@ -120,6 +142,21 @@ object TelegramFileHeuristics {
         return transitions >= 2
     }
 
+    private val JUNK_WORD = Regex(
+        """(?iu)^(?:ed|op|nced|ncop|ending|opening|oad|ova|oav|sp|pv|cm|ep|episodes?|img|image|images|video|vid|photo|""" +
+            """screenshot|chap(?:itre|ter)?|ch|saisons?|seasons?|tomes?|volumes?|vol|part|partie|t|v|c|e|s)""" +
+            """[\s._-]*\d*$""",
+    )
+    /** Rubriques d'une fiche (« SYNOPSIS », « Titre original ») : jamais un nom d'œuvre. */
+    private val SECTION_HEADING = Regex(
+        """(?iu)^(?:titre(?:\s+(?:original|alternatif))?|synopsis|r[ée]sum[ée]|sommaire|infos?|informations?|""" +
+            """description|genres?|statuts?|auteurs?|pays|origine|diffusion|distribution|ann[ée]e|studio|dur[ée]e|""" +
+            """format|note)[\s:._-]*$""",
+    )
+    private val AD_TEXT = Regex(
+        """(?iu)\b(?:parrainage|gagnez|abonne[zr]?|rejoin\w*|cliquez|comment\s+rechercher|dans\s+le\s+groupe)\b|vite\s*:|http|t\.me""",
+    )
+    private val HEX_LOWER =Regex("^[a-f]{3,12}$")
     private val GIBBERISH_SHAPE = Regex("^[A-Za-z0-9]+$")
     private val HEX_ID = Regex("^[0-9a-fA-F]{4,12}$")
 }

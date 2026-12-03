@@ -65,6 +65,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.library.components.AnimeUpcomingLoader
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import eu.kanade.tachiyomi.data.media.MediaEngine
 import eu.kanade.tachiyomi.data.social.story.AnimeThemesClient
 import eu.kanade.tachiyomi.data.social.story.ThemeAnime
 import eu.kanade.tachiyomi.data.social.story.ThemeOption
@@ -361,15 +365,46 @@ private fun StartStep(title: String, theme: ThemeOption, anilistId: Long, onBack
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val resolver = remember { ThemeResolver(Injekt.get()) }
-    val player = remember { android.media.MediaPlayer() }
+    val player = remember { MediaEngine.newPlayer(context, video = false) }
     var playing by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
     var stopJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    DisposableEffect(Unit) { onDispose { runCatching { player.release() } } }
+    var waiting by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) {
+        val listener = object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState != Player.STATE_READY || !waiting) return
+                waiting = false
+                loading = false
+                playing = true
+                // The preview stops where the extract stops; a whole theme is heard for as long as it lasts.
+                val previewMs = if (length == 0) (player.duration - start.toInt() * 1000L).coerceAtLeast(2_000L) else length * 1000L
+                stopJob?.cancel()
+                stopJob = scope.launch {
+                    delay(previewMs)
+                    stopJob = null
+                    player.pause()
+                    playing = false
+                }
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                waiting = false
+                loading = false
+                playing = false
+                problem = "Lecture impossible"
+            }
+        }
+        player.addListener(listener)
+        onDispose {
+            player.removeListener(listener)
+            player.release()
+        }
+    }
     fun stop() {
         stopJob?.cancel()
-        runCatching { if (player.isPlaying) player.pause() }
+        player.pause()
         playing = false
     }
     fun listen() {
@@ -379,31 +414,15 @@ private fun StartStep(title: String, theme: ThemeOption, anilistId: Long, onBack
         scope.launch {
             val ref = ThemeRef(anilistId, theme.themeId, seconds, null, theme.slug.takeIf { it.isNotBlank() })
             val url = runCatching { resolver.resolve(ref).streamUrl }.getOrNull()
-            val file = url?.let { ThemeCache.fetch(context, it) }
-            if (file == null) {
+            if (url == null) {
                 loading = false
                 problem = "Extrait introuvable pour le moment"
                 return@launch
             }
-            runCatching {
-                player.reset()
-                player.setDataSource(file.absolutePath)
-                player.setOnPreparedListener {
-                    val limit = (it.duration - 1_000).coerceAtLeast(0)
-                    it.seekTo((seconds * 1000).coerceAtMost(limit))
-                    it.start()
-                    loading = false
-                    playing = true
-                    // The preview stops where the extract stops; a whole theme is heard for as long as it lasts.
-                    val previewMs = if (length == 0) (it.duration - seconds * 1000).coerceAtLeast(2_000).toLong() else length * 1000L
-                    stopJob = scope.launch {
-                        delay(previewMs)
-                        stop()
-                    }
-                }
-                player.setOnErrorListener { _, _, _ -> loading = false; playing = false; problem = "Lecture impossible"; true }
-                player.prepareAsync()
-            }.onFailure { loading = false; problem = "Lecture impossible" }
+            waiting = true
+            player.setMediaItem(MediaItem.fromUri(url), seconds * 1000L)
+            player.prepare()
+            player.playWhenReady = true
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {

@@ -1,0 +1,28 @@
+name = "shiro-ai"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[vars]
+ALLOWED_APP_IDS = "io.github.DipitMoun.shiro,io.github.DipitMoun.shiro.dev,io.github.DipitMoun.shiro.debug"
+NVIDIA_MODEL = "meta/llama-3.3-70b-instruct"
+GEMINI_MODEL = "gemini-3.5-flash,gemini-flash-lite-latest,gemini-flash-latest"
+GROQ_MODEL = "openai/gpt-oss-120b"
+OPENAI_MODEL = "gpt-4.1-mini"
+OPENROUTER_MODEL = "google/gemma-4-31b-it:free,nvidia/nemotron-3.5-super-vl:free,nvidia/nemotron-3.5-lightning:free"
+# Fournisseurs essayés dans cet ordre (ceux sans clé sont sautés).
+PROVIDER_ORDER = "gemini,openrouter,groq,openai,nvidia,workers-ai"
+WORKERS_AI_MODEL = "@cf/openai/gpt-oss-120b"
+
+# Fallback model when NVIDIA refuses (quota, outage).
+[ai]
+binding = "AI"
+
+# Shared cache of answers and daily quota per address (created with `wrangler d1 create shiro-ai`).
+[[d1_databases]]
+binding = "DB"
+database_name = "shiro-ai"
+database_id = "bd90121d-093f-41c9-bbaa-7786a2d38afb"
+
+# NVIDIA_API_KEY is a secret, set with:
+#   npx wrangler secret put NVIDIA_API_KEY

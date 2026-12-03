@@ -17,6 +17,175 @@ Dernière release publiée : 0.22.0 (code 147), le 30/11/2026.
 
 ---
 
+## 0.22.18 (03/12/2026)
+
+### Quoi de neuf
+
+**Telegram : nouvelle lecture des canaux**
+- Un canal se lit désormais du premier message au dernier, dans l'ordre où il a été publié. Chaque fichier va dans l'œuvre de l'annonce postée juste avant lui : un « Chapitre 12.cbz » sans titre rejoint bien sa série. Le nom du fichier ne sert plus qu'à donner son numéro.
+- Les images d'annonce sans texte comptent aussi : si les fichiers qui suivent portent le titre d'une autre œuvre, une nouvelle œuvre commence ; sinon c'est une couverture et l'œuvre en cours continue. Les pubs, vœux et discussions glissés entre deux fichiers sont ignorés.
+- Un tome ou un chapitre publié deux fois n'apparaît qu'une fois. Dans une série publiée en tomes, « Berserk - 01 » est bien le tome 1.
+- Beaucoup plus rapide : un canal de 50 000 fichiers se lit en un peu moins d'une minute et demie au lieu d'une heure. Plusieurs lectures se font en même temps ; leur nombre monte tant que ça accélère et redescend d'un cran quand ça n'apporte plus rien ou que Telegram demande de patienter.
+- Pendant la lecture, la carte du canal et la notification montrent jusqu'où il est lu (« Lu jusqu'au 12 mars 2023 »). Les œuvres apparaissent au fur et à mesure, et une lecture interrompue reprend exactement là où elle s'était arrêtée.
+
+**Synchro une fois par jour**
+- Les canaux se synchronisent chaque jour à midi, au lieu de toutes les 15 minutes. Un canal que vous venez d'ajouter n'attend pas le lendemain : il est lu jusqu'au bout tout de suite.
+- À la main, à tout moment : tous les canaux, un seul canal depuis sa carte, ou une seule œuvre avec « Mettre à jour » (nouveaux fichiers de son canal, puis reconnaissance si elle n'a pas encore de fiche).
+- La veille par œuvre disparaît : les œuvres enregistrées récupèrent leurs nouveaux fichiers à chaque synchro de midi.
+
+**Remise à zéro des œuvres Telegram**
+- À l'ouverture de cette version, les œuvres Telegram repartent de zéro pour être rangées avec la nouvelle méthode : index des canaux, fusions, renommages et œuvres masquées sont effacés, et les œuvres Telegram de la bibliothèque sont retirées avec leurs chapitres et épisodes téléchargés.
+- Restent en place : la connexion Telegram, les canaux choisis et leur ordre, les œuvres enregistrées.
+
+**Reconnaissance des œuvres**
+- Les œuvres sont reconnues quatre à la fois au lieu d'une par une, et les fiches trouvées s'affichent par paquets pendant la reconnaissance, sans attendre la fin. Une reconnaissance interrompue garde ce qu'elle a déjà trouvé.
+- La reconnaissance continue quand on quitte l'écran Telegram.
+- Les titres de canal sont nettoyés avant la recherche : « - Tome », « (part 2) », « N art BD », nom d'éditeur, nom de fichier en tirets. Le texte entre parenthèses et la partie avant un sous-titre servent de pistes supplémentaires, que l'IA confirme ou écarte.
+- Nouvelle source : MangaDex, qui connaît beaucoup de titres de manhwa et leurs traductions. Une œuvre trouvée là est reliée à sa fiche AniList.
+- L'IA est plus exigeante : une fiche qu'elle avait choisie sans en être sûre est retirée plutôt que de laisser une mauvaise fiche. Les œuvres que l'IA n'a pas pu examiner faute de quota sont retentées quand elle revient.
+- Le service d'IA passe par plusieurs fournisseurs et plusieurs modèles : quand l'un est saturé, le suivant prend le relais.
+
+**IA et confidentialité**
+- L'IA lit maintenant aussi le texte des images d'annonce, pour en tirer le titre exact de l'œuvre et reconnaître une pub. Ce texte lui est envoyé sans les liens ni les noms de comptes Telegram (@…). Le titre qu'elle donne doit être écrit dans l'annonce, sinon il est ignoré. Aucun compte, fichier ni message privé n'est envoyé.
+- Sans réseau, ou quand le service a atteint sa limite du jour, les annonces sont lues par les règles de l'appli et l'IA reprend plus tard.
+
+### Corrigé
+- Sur un gros canal, l'appli se faisait fermer par Android faute de mémoire à chaque reprise de la lecture, puis recommençait en boucle. La reprise ne réanalyse plus les noms de fichiers déjà lus, et la mémoire est surveillée pendant le rangement.
+- La lecture de fond tient le compte de son temps au premier plan sur 24 heures et s'arrête bien avant la limite de 6 heures d'Android 15, au lieu de faire fermer l'appli.
+
+---
+
+## 0.22.17 (03/12/2026)
+
+### Quoi de neuf
+- La première lecture d'un gros canal va nettement plus vite : tranches deux fois plus grandes, jusqu'à 35 minutes d'affilée sur un canal, relance une minute après chaque passage tant qu'un canal n'est pas fini, et l'IA ainsi que la reconnaissance n'interviennent pleinement qu'une fois le canal lu en entier.
+
+### Corrigé
+- L'appli plantait quand on la quittait (accueil, écran éteint) depuis la page d'un canal Telegram ou depuis le choix des canaux.
+- Un identifiant collé en fin de nom (« Chapter 52ed7b ») ne crée plus une œuvre « Chapter ».
+
+---
+
+## 0.22.16 (03/12/2026)
+
+### Corrigé
+- La lecture de fond pouvait rester bloquée des heures sur un canal, jusqu'à ce qu'Android la coupe et fasse fermer l'appli. Un passage s'arrête désormais de lui-même au bout de 50 minutes, et une étape annulée s'interrompt vraiment.
+- Le journal indique chaque étape du regroupement et signale tout titre ou annonce dont l'analyse est anormalement lente, pour retrouver la cause d'un blocage.
+
+---
+
+## 0.22.15 (02/12/2026)
+
+### Corrigé
+- Un canal déjà lu pouvait être relu entièrement depuis zéro après une réanalyse locale : son index, pourtant enregistré, était considéré comme absent. Il est désormais toujours retrouvé.
+- Le bouton « Synchroniser » ne lance plus une seconde lecture pendant celle de fond (elles se gênaient et faisaient échouer des canaux) : il indique que la lecture est déjà en cours.
+
+---
+
+## 0.22.14 (02/12/2026)
+
+### Corrigé
+- Titres de scans mieux nettoyés, pour qu'une œuvre ne soit plus éclatée en plusieurs : l'auteur entre parenthèses en fin de nom (« One-Punch Man (One-Murata », « Gintama (Hideaki SORACHI) ») n'est plus pris dans le titre, un point entre deux mots devient une espace (« Gloutons.Dragons »), et « Chap92 » est lu comme le chapitre 92.
+- Les index déjà relus sont réanalysés en local, sans rien retélécharger.
+- La reconnaissance des œuvres dispose de plus de temps à chaque passage.
+
+---
+
+## 0.22.13 (02/12/2026)
+
+### Corrigé
+- Ouvrir un canal pas encore relu par la nouvelle lecture le vidait de ses œuvres. L'ouverture ne touche plus ces canaux : la lecture de fond s'en charge, et les canaux déjà vidés sont relus entièrement à leur tour.
+
+---
+
+## 0.22.12 (02/12/2026)
+
+### Quoi de neuf
+
+**Telegram : lecture complète des canaux, un par un**
+- Les canaux sont relus depuis zéro avec une nouvelle méthode : Telegram ne renvoie que les fichiers (et les images d'annonce), jusqu'au tout premier message. Fini les œuvres qui « commencent » au chapitre 141 parce que le début n'avait jamais été lu. Tes fusions, renommages et œuvres masquées sont conservés.
+- Un canal à la fois, dans l'ordre où tu les as activés, lu jusqu'au bout avant de passer au suivant. Sur sa carte, une roue tourne avec l'avancement (fichiers lus sur fichiers annoncés par Telegram), et ses œuvres apparaissent au fur et à mesure.
+- La lecture tourne au premier plan avec une notification de progression : le téléphone ne l'interrompt plus toutes les quelques secondes. Si elle est coupée quand même, elle reprend exactement là où elle s'était arrêtée. Les animés et les mangas passent chacun leur tour.
+
+**Telegram : fichiers mieux rangés**
+- Un chapitre nommé par son titre (« One Piece haut peuple bas peuple ») est rangé comme chapitre de la série, à sa place dans l'ordre de lecture, et affiché « Haut peuple bas peuple ». Une vraie suite ou un spin-off (« Naruto Shippuden ») reste une œuvre à part.
+- Les fichiers envoyés ensemble dans un album prennent l'œuvre du fichier qui porte le titre.
+- Les tomes sont reconnus comme des tomes (« Tome 3 »), rangés avant les chapitres, et ne sont plus en double quand deux canaux les proposent.
+- Deux œuvres non reconnues aux titres très proches (faute de frappe, autre graphie) sont réunies quand l'IA confirme que c'est la même série.
+
+---
+
+## 0.22.11 (02/12/2026)
+
+### Quoi de neuf
+
+**Telegram : reconnaissance des œuvres par IA**
+- Quand AniList ne tranche pas seul, un modèle de langage choisit parmi les fiches trouvées, ou donne les titres officiels de l'œuvre pour relancer la recherche (« Le retour du clan Hwasan » → « Return of the Mount Hua Sect »). Il ne choisit jamais une fiche qui n'existe pas.
+- Les réponses sont partagées entre tous les utilisateurs : une œuvre reconnue une fois l'est pour tout le monde.
+- Seuls les titres d'œuvres sont envoyés, jamais un compte, un message ou un fichier. Sans réseau ou si le service ne répond pas, la reconnaissance continue comme avant.
+- Les œuvres non reconnues jusqu'ici sont retentées au prochain passage.
+
+**Telegram : œuvres sur plusieurs canaux, historique complet**
+- Une œuvre répartie sur plusieurs canaux montre tous ses chapitres sur sa fiche, sans doublons.
+- La synchronisation reprend l'historique des gros canaux là où elle s'était arrêtée, par tranches, au lieu de rester bloquée sur les 2000 derniers messages.
+
+**Lecteur de clips**
+- Les clips s'ouvrent dans leur propre écran, en paysage et plein écran, avec des boutons reculer et avancer de 10 secondes.
+
+**Corrigé**
+- Les chapitres d'une œuvre multi-source ne se téléchargeaient plus (échec à l'écriture des métadonnées).
+- Les titres longs d'animés (« Hello, I am a Witch and my Crush Wants me to Make a Love Potion ») ne partent plus dans « À trier ».
+
+---
+
+## 0.22.10 (02/12/2026)
+
+### Quoi de neuf
+
+**Telegram : titres plus propres**
+- Les rubriques d'une fiche (« SYNOPSIS », « Titre original ») ne deviennent plus des œuvres. Quand l'annonce donne un « Titre alternatif », c'est lui qui nomme les fichiers qui suivent.
+- Les noms de scans écrits avec des points (« Grand.Blue.Tome.01.FR-NoFace696 ») et les pseudos de canal entre « 「 」 » donnent le bon titre d'œuvre.
+- L'index est relu en local au premier lancement pour appliquer ces règles, sans rien retélécharger.
+- Les téléchargements Telegram écrivent maintenant leur déroulement dans le journal (début, état du fichier, échec et cause), pour retrouver pourquoi un chapitre ne se télécharge pas.
+
+---
+
+## 0.22.9 (02/12/2026)
+
+### Quoi de neuf
+
+**Clips : un vrai lecteur, qualité réglable**
+- Le clip d'un opening ou d'un ending démarre sur la version la plus légère, pour que l'image arrive tout de suite, même avec une connexion lente.
+- Le lecteur reprend l'interface du lecteur des épisodes : barre de progression avec zone préchargée, bouton lecture animé, vitesse, double tap pour avancer ou reculer de 10 secondes, passage en paysage.
+- Un bouton de qualité change de fichier pendant la lecture, sans repartir du début. Il apparaît quand AnimeThemes propose plusieurs qualités pour le clip.
+
+**Telegram : le contexte du canal nomme les chapitres orphelins**
+- Les messages d'annonce (texte, ou image avec légende, par exemple « Jigokuraku : Hell's Paradise season 01 VF ») sont lus pendant le scan. Les fichiers postés dessous et nommés seulement « Chapitre 86 » ou « T03 » prennent le nom de l'œuvre annoncée.
+- Les canaux déjà indexés relisent une fois les messages autour de leurs fichiers sans nom au prochain sync.
+- Les étiquettes de scans (« zone », « NNT », « Digital-1499px NEO RIP-Club », « PapriKa ») ne font plus partie du titre.
+- Les chapitres nommés « Série - Titre du chapitre » sont regroupés sous la série quand au moins trois fichiers la partagent.
+- Les phrases de publicité ne deviennent plus des œuvres.
+
+---
+
+## 0.22.7 (01/12/2026)
+
+### Quoi de neuf
+
+**Musique, clips et stories plus fluides**
+- Un seul lecteur réseau (ExoPlayer) pour la musique, les clips vidéo et les extraits de stories : la lecture démarre dès les premiers octets, on peut avancer sans tout télécharger, et ce qui a déjà été écouté ou vu ne se retélécharge pas (cache de 256 Mo).
+- Les morceaux d'une liste s'enchaînent sans coupure, et le clip du morceau en cours est préchargé.
+- Les images et les couvertures gardent jusqu'à 400 Mo sur le disque.
+
+**Telegram : de vrais titres, animés et mangas séparés**
+- Les chapitres écrits « c288 » sont reconnus : une série n'est plus éclatée en une fiche par chapitre.
+- Les extensions « .cbr », « .cb7 » ne restent plus dans le titre, ni « Saison » en fin de titre.
+- Un fichier qui ne contient qu'un numéro de chapitre (« Chapitre 86 ») ne devient plus une œuvre : il va dans « À trier ». Idem pour « ed2 », « a », « dfc », « T10 », « IMG ».
+- Tous les index sont ré-analysés une fois au lancement, sans rien retélécharger.
+- **La synchro des animés et celle des mangas sont séparées** : chaque écran ne synchronise et ne reconnaît que ses canaux, et la synchro automatique fait une passe animés puis une passe mangas, chacune avec son propre temps.
+
+---
+
 ## 0.22.6 (01/12/2026)
 
 ### Quoi de neuf

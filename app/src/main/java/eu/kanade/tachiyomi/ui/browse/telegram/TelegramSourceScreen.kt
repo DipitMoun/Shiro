@@ -59,6 +59,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import eu.kanade.tachiyomi.data.telegram.index.TelegramSyncState
+import eu.kanade.tachiyomi.data.telegram.index.telegramReadFraction
+import eu.kanade.tachiyomi.data.telegram.index.telegramReadUntilLabel
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -521,6 +523,7 @@ class TelegramSourceScreen(
                 else -> {
                     TelegramChannelGrid(
                         channels = visibleChannels,
+                        sync = state.syncState as? TelegramSyncState.Syncing,
                         contentPadding = contentPadding,
                         onClick = { channel ->
                             navigator.push(TelegramChannelScreen(model, channel.chatId))
@@ -606,6 +609,10 @@ class TelegramSourceScreen(
                     },
                     onRecognize = {
                         model.recognizeWork(work)
+                        actionWork = null
+                    },
+                    onUpdate = {
+                        model.updateWork(work)
                         actionWork = null
                     },
                 )
@@ -907,6 +914,7 @@ private fun WorkActionsSheet(
     onReset: () -> Unit,
     onHide: () -> Unit,
     onRecognize: () -> Unit,
+    onUpdate: () -> Unit,
 ) {
     var page by remember { mutableStateOf(WorkActionsPage.MAIN) }
     Column(
@@ -924,6 +932,12 @@ private fun WorkActionsSheet(
                     title = "Organisation",
                     subtitle = "Fusionner, séparer, renommer",
                     onClick = { page = WorkActionsPage.ORGANISATION },
+                )
+                SheetActionRow(
+                    icon = Icons.Outlined.Refresh,
+                    title = "Mettre à jour",
+                    subtitle = "Nouveaux fichiers de son canal, puis reconnaissance",
+                    onClick = onUpdate,
                 )
                 SheetActionRow(
                     icon = Icons.Outlined.Search,
@@ -1690,6 +1704,7 @@ private fun TelegramWorkGrid(
 @Composable
 private fun TelegramChannelGrid(
     channels: List<TelegramChannelUi>,
+    sync: TelegramSyncState.Syncing?,
     contentPadding: PaddingValues,
     onClick: (TelegramChannelUi) -> Unit,
     onSync: (TelegramChannelUi) -> Unit,
@@ -1715,6 +1730,7 @@ private fun TelegramChannelGrid(
         items(channels, key = { "channel-${it.chatId}" }) { channel ->
             TelegramChannelCard(
                 channel = channel,
+                sync = sync?.takeIf { it.chatId == channel.chatId },
                 onClick = { onClick(channel) },
                 onSync = { onSync(channel) },
                 onImport = { onImport(channel) },
@@ -1731,6 +1747,7 @@ private fun TelegramChannelGrid(
 @Composable
 private fun TelegramChannelCard(
     channel: TelegramChannelUi,
+    sync: TelegramSyncState.Syncing?,
     onClick: () -> Unit,
     onSync: () -> Unit,
     onImport: () -> Unit,
@@ -1752,6 +1769,12 @@ private fun TelegramChannelCard(
             onClick = onClick,
             onImageClick = { onClick() },
         )
+        if (sync != null) {
+            ChannelReadingBadge(sync, Modifier.align(Alignment.TopStart).padding(6.dp))
+        } else if (!channel.historyComplete && channel.readUntilDate > 0L) {
+            // Lecture en pause (reprise au prochain passage) : jusqu'où le canal est déjà rangé.
+            ChannelReadUntilBadge(channel.readUntilDate, Modifier.align(Alignment.TopStart).padding(6.dp))
+        }
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
@@ -1978,6 +2001,77 @@ private fun toggleWorkSelection(
 }
 
 /**
+ * Sur la carte du canal en cours de lecture : une roue et l'avancement, fichiers lus sur fichiers
+ * annoncés par Telegram. Même pastille sombre que le bouton d'actions de la carte.
+ */
+@Composable
+private fun ChannelReadingBadge(sync: TelegramSyncState.Syncing, modifier: Modifier = Modifier) {
+    val fraction = telegramReadFraction(sync.readUntilDate, sync.firstDate, sync.lastDate)
+    Row(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(Color(0x99000000))
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (fraction != null) {
+            CircularProgressIndicator(
+                progress = { fraction },
+                modifier = Modifier.size(14.dp),
+                color = Color.White,
+                trackColor = Color.White.copy(alpha = 0.25f),
+                strokeWidth = 2.dp,
+            )
+        } else if (sync.expected > 0) {
+            CircularProgressIndicator(
+                progress = { (sync.messages.toFloat() / sync.expected).coerceIn(0f, 1f) },
+                modifier = Modifier.size(14.dp),
+                color = Color.White,
+                trackColor = Color.White.copy(alpha = 0.25f),
+                strokeWidth = 2.dp,
+            )
+        } else {
+            CircularProgressIndicator(
+                modifier = Modifier.size(14.dp),
+                color = Color.White,
+                strokeWidth = 2.dp,
+            )
+        }
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = when {
+                sync.readUntilDate > 0L -> shortReadDate(sync.readUntilDate)
+                sync.messages > 0 && sync.expected > 0 -> "${sync.messages} / ${sync.expected}"
+                sync.messages > 0 -> "${sync.messages}"
+                else -> sync.phase.ifBlank { "Lecture" }
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White,
+            maxLines = 1,
+        )
+    }
+}
+
+/** Carte d'un canal dont la lecture est en pause : « Lu jusqu'au 3 déc. 2026 », sans roue. */
+@Composable
+private fun ChannelReadUntilBadge(readUntilDate: Long, modifier: Modifier = Modifier) {
+    Text(
+        text = "Lu jusqu'au ${shortReadDate(readUntilDate)}",
+        style = MaterialTheme.typography.labelSmall,
+        color = Color.White,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+            .clip(CircleShape)
+            .background(Color(0x99000000))
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+    )
+}
+
+private fun shortReadDate(seconds: Long): String =
+    java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale.FRANCE).format(java.util.Date(seconds * 1000))
+
+/**
  * Avancement de la synchronisation : canal en cours, étape, messages lus et
  * position dans la file. Visible tant qu'une synchro ou une reconnaissance tourne.
  */
@@ -2007,14 +2101,22 @@ private fun SyncProgressBanner(sync: TelegramSyncState) {
         Text(
             text = buildString {
                 append(sync.phase.ifBlank { "Synchronisation" })
-                if (sync.messages > 0) append(" · ${sync.messages} messages")
+                telegramReadUntilLabel(sync.readUntilDate)?.let { append(" · ").append(it) }
+                if (sync.readUntilDate > 0L) {
+                    if (sync.messages > 0) append(" · ${sync.messages} fichiers")
+                } else if (sync.messages > 0) {
+                    append(" · ${sync.messages}")
+                    if (sync.expected > 0) append(" / ${sync.expected}")
+                    append(" fichiers")
+                }
             },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(6.dp))
+        val fraction = telegramReadFraction(sync.readUntilDate, sync.firstDate, sync.lastDate)
         LinearProgressIndicator(
-            progress = { sync.progress },
+            progress = { fraction ?: sync.progress },
             modifier = Modifier.fillMaxWidth(),
         )
     }
