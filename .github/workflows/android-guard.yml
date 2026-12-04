@@ -1,0 +1,59 @@
+name: Android guard
+
+# The Android APK must not get heavier: fails on a runtime artifact missing from
+# tools/apk-guard/android-runtime-artifacts.txt, or on an arm64-v8a APK more than 1 %
+# bigger than the one in the latest release.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # Throwaway key, only so the release build is signed like the published APK.
+      - name: Create a throwaway signing key
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/guard.jks" -alias shiro \
+            -storepass guardpass -keypass guardpass -dname "CN=Shiro guard" \
+            -keyalg RSA -keysize 2048 -validity 2 -noprompt
+
+      - name: Build the release APK
+        env:
+          SHIRO_KEYSTORE_PATH: ${{ runner.temp }}/guard.jks
+          SHIRO_STORE_PASSWORD: guardpass
+          SHIRO_KEY_ALIAS: shiro
+          SHIRO_KEY_PASSWORD: guardpass
+        run: ./gradlew :app:assembleRelease
+
+      - name: List the release runtime artifacts
+        run: ./gradlew -q :app:dependencies --configuration releaseRuntimeClasspath > deps.txt
+
+      - name: Size of the arm64-v8a APK in the latest release
+        id: reference
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          size=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" \
+            --jq '.assets[] | select(.name | endswith("-arm64-v8a.apk")) | .size' || true)
+          echo "bytes=$size" >> "$GITHUB_OUTPUT"
+          echo "Reference: ${size:-none}"
+
+      - name: Check
+        run: |
+          apk=$(ls app/build/outputs/apk/release/*arm64-v8a*.apk | head -n 1)
+          node tools/apk-guard/check.js --deps deps.txt \
+            --baseline tools/apk-guard/android-runtime-artifacts.txt \
+            --apk "$apk" --reference-bytes "${{ steps.reference.outputs.bytes }}"
