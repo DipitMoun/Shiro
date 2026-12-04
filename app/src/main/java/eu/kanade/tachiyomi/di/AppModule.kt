@@ -129,6 +129,10 @@ import tachiyomi.source.local.io.anime.LocalAnimeSourceFileSystem
 import tachiyomi.source.local.io.manga.LocalMangaSourceFileSystem
 import uy.kohesive.injekt.api.InjektModule
 import uy.kohesive.injekt.api.InjektRegistrar
+import eu.kanade.tachiyomi.platform.AndroidAppDirectories
+import eu.kanade.tachiyomi.platform.AndroidKeyValueStores
+import shiro.platform.AppDirectories
+import shiro.platform.KeyValueStores
 import uy.kohesive.injekt.api.addSingleton
 import uy.kohesive.injekt.api.addSingletonFactory
 import uy.kohesive.injekt.api.get
@@ -137,6 +141,8 @@ class AppModule(val app: Application) : InjektModule {
 
     override fun InjektRegistrar.registerInjectables() {
         addSingleton(app)
+        addSingleton<KeyValueStores>(AndroidKeyValueStores(app))
+        addSingleton<AppDirectories>(AndroidAppDirectories(app))
 
         val sqlDriverManga = AndroidSqliteDriver(
             schema = Database.Schema,

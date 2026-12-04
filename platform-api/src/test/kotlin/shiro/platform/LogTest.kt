@@ -1,0 +1,36 @@
+package shiro.platform
+
+import io.kotest.matchers.shouldBe
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Test
+
+class LogTest {
+
+    private val previous = ShiroLog.sink
+
+    @AfterEach
+    fun restore() {
+        ShiroLog.sink = previous
+    }
+
+    private data class Entry(val priority: LogPriority, val tag: String, val message: String, val throwable: Throwable?)
+
+    @Test
+    fun `logcat forwards priority, class name and message to the sink`() {
+        val entries = mutableListOf<Entry>()
+        ShiroLog.sink = LogSink { priority, tag, message, throwable -> entries += Entry(priority, tag, message, throwable) }
+        val error = IllegalStateException("boom")
+
+        logcat(LogPriority.WARN, error) { "hello" }
+
+        entries shouldBe listOf(Entry(LogPriority.WARN, "LogTest", "hello", error))
+    }
+
+    @Test
+    fun `message lambda is not evaluated when the sink is the default`() {
+        ShiroLog.sink = ShiroLog.Silent
+        var evaluated = false
+        logcat { evaluated = true; "x" }
+        evaluated shouldBe false
+    }
+}
