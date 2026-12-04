@@ -1,0 +1,5 @@
+# Merged over the uniffi.toml of every crate when generating the Kotlin bindings for the desktop
+# (JVM) build. Only the Android switches change: package names stay those of sdk-android.
+[bindings.kotlin]
+android = false
+android_cleaner = false

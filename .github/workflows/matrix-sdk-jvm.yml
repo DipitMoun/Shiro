@@ -1,0 +1,176 @@
+name: Matrix SDK JVM
+
+# Builds matrix-sdk-ffi for the desktop targets, from the same matrix-rust-sdk commit as the
+# sdk-android version used by the Android app, and generates its Kotlin bindings for the JVM.
+# Results go to the pre-release matrix-sdk-jvm-v<version> of this repository. It never touches
+# any other release, and the pre-release can never become "latest".
+on:
+  workflow_dispatch:
+    inputs:
+      sdk_version:
+        description: sdk-android version the build matches
+        default: "26.10.23"
+      sdk_commit:
+        description: matrix-rust-sdk commit behind that version
+        default: 8de215a0aa0026afa5754ae5f05a6d168d1a1d60
+      replace:
+        description: Replace the assets if the pre-release already has them
+        type: boolean
+        default: false
+  push:
+    paths:
+      - "tools/matrix-sdk-jvm/**"
+      - ".github/workflows/matrix-sdk-jvm.yml"
+
+permissions:
+  contents: read
+
+env:
+  SDK_VERSION: ${{ inputs.sdk_version || '26.10.23' }}
+  SDK_COMMIT: ${{ inputs.sdk_commit || '8de215a0aa0026afa5754ae5f05a6d168d1a1d60' }}
+  # Same features as the Android build (xtask kotlin), so both expose the same API.
+  SDK_FEATURES: sentry,experimental-x509-identity-verification
+
+jobs:
+  natives:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            jna: win32-x86-64
+            lib: matrix_sdk_ffi.dll
+          - os: macos-15
+            target: aarch64-apple-darwin
+            jna: darwin-aarch64
+            lib: libmatrix_sdk_ffi.dylib
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+            jna: darwin-x86-64
+            lib: libmatrix_sdk_ffi.dylib
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            jna: linux-x86-64
+            lib: libmatrix_sdk_ffi.so
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: shiro
+
+      - uses: actions/checkout@v4
+        with:
+          repository: matrix-org/matrix-rust-sdk
+          ref: ${{ env.SDK_COMMIT }}
+          path: sdk
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: sdk
+          key: ${{ matrix.target }}-${{ env.SDK_COMMIT }}
+
+      - name: Build matrix-sdk-ffi
+        shell: bash
+        working-directory: sdk
+        run: |
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            # No Visual C++ runtime needed on the user's machine.
+            export RUSTFLAGS="-C target-feature=+crt-static"
+          fi
+          cargo build -p matrix-sdk-ffi --release --target ${{ matrix.target }} --features "$SDK_FEATURES"
+
+      - name: Check the DLL needs no Visual C++ runtime
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC" -Recurse -Filter dumpbin.exe | Where-Object FullName -like '*Hostx64\x64*' | Select-Object -First 1
+          $deps = & $dumpbin.FullName /dependents "sdk\target\${{ matrix.target }}\release\${{ matrix.lib }}"
+          $deps
+          if ($deps -match 'VCRUNTIME') { throw "matrix_sdk_ffi.dll depends on the Visual C++ runtime" }
+
+      - name: Stage the library in its JNA folder
+        shell: bash
+        run: |
+          mkdir -p natives/${{ matrix.jna }}
+          cp sdk/target/${{ matrix.target }}/release/${{ matrix.lib }} natives/${{ matrix.jna }}/
+          ls -l natives/${{ matrix.jna }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.jna }}
+          path: natives
+          if-no-files-found: error
+
+      - name: Generate the Kotlin bindings for the JVM
+        if: runner.os == 'Linux'
+        working-directory: sdk
+        run: |
+          cargo run -p uniffi-bindgen -- generate \
+            --library target/${{ matrix.target }}/release/${{ matrix.lib }} \
+            --language kotlin \
+            --config ../shiro/tools/matrix-sdk-jvm/uniffi-jvm.toml \
+            --out-dir ../kotlin
+          if grep -rnE '^[^/]*android\.' ../kotlin; then
+            echo "::error::The generated bindings still use Android APIs"
+            exit 1
+          fi
+          cd ../kotlin && zip -qr "../matrix-sdk-jvm-bindings-$SDK_VERSION.zip" .
+
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
+        with:
+          name: bindings
+          path: matrix-sdk-jvm-bindings-*.zip
+          if-no-files-found: error
+
+  publish:
+    needs: natives
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: native-*
+          path: natives
+          merge-multiple: true
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: bindings
+          path: out
+
+      - name: Package the natives and the checksums
+        run: |
+          set -e
+          jar cf "out/matrix-sdk-jvm-natives-$SDK_VERSION.jar" -C natives .
+          jar tf "out/matrix-sdk-jvm-natives-$SDK_VERSION.jar"
+          (cd out && sha256sum matrix-sdk-jvm-* > SHA256SUMS && cat SHA256SUMS)
+
+      - name: Attach to the pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPLACE: ${{ inputs.replace || false }}
+        run: |
+          set -e
+          tag="matrix-sdk-jvm-v$SDK_VERSION"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            if gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -qx SHA256SUMS \
+               && [ "$REPLACE" != "true" ]; then
+              echo "The pre-release already has its assets; run by hand with replace to rebuild them."
+              exit 0
+            fi
+          else
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --prerelease --latest=false \
+              --title "Matrix SDK JVM $SDK_VERSION" \
+              --notes "Natives et bindings JVM de matrix-rust-sdk $SDK_COMMIT, pour la version ordinateur. Ce n'est pas une version de Shiro."
+          fi
+          gh release upload "$tag" out/* --clobber --repo "$GITHUB_REPOSITORY"
+          echo "Latest release is still: $(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
