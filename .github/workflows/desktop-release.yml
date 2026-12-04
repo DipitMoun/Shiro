@@ -20,6 +20,9 @@ on:
     branches: ["desktop/**"]
     paths:
       - "desktop/**"
+      - "social-core/**"
+      - "platform-api/**"
+      - "matrix-sdk-jvm/**"
       - ".github/workflows/desktop-release.yml"
       - "gradle.properties"
       - "tools/release/**"
@@ -122,9 +125,25 @@ jobs:
           done
           iconutil -c icns "$set_dir" -o desktop/icons/shiro.icns
 
+      # Fails the build when the Matrix native library of this system does not load: an
+      # installer without it would open but never sign in.
+      - name: Check that the Matrix SDK loads on this system
+        shell: bash
+        run: ./gradlew :matrix-sdk-jvm:test :desktop:test --no-configuration-cache
+
       - name: Build the installer
         shell: bash
         run: ./gradlew :desktop:${{ matrix.task }} --no-configuration-cache
+
+      - name: Check that the installer carries the Matrix native library
+        shell: bash
+        run: |
+          found=$(find desktop/build/compose/binaries/main/app -name "matrix-sdk-jvm-natives-*.jar" | head -n 1)
+          if [ -z "$found" ]; then
+            echo "::error::The Matrix native library is missing from the packaged app"
+            exit 1
+          fi
+          echo "Bundled: $found"
 
       - name: Name it after the version and platform
         shell: bash

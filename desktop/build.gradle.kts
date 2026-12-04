@@ -66,6 +66,8 @@ dependencies {
     implementation(libs.okhttp.core)
     implementation(projects.platformApi)
     implementation(projects.matrixSdkJvm)
+    // DPAPI, to keep the Matrix store key protected by the Windows account.
+    implementation("net.java.dev.jna:jna-platform:5.17.0")
 
     testImplementation(libs.bundles.test)
     testImplementation(kotlinx.coroutines.test)
