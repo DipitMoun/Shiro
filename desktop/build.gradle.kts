@@ -12,6 +12,13 @@ val shiroVersionCode = providers.gradleProperty("shiro.versionCode").get().toInt
 
 kotlin {
     jvmToolchain(17)
+    compilerOptions {
+        optIn.addAll(
+            "kotlinx.coroutines.ExperimentalCoroutinesApi",
+            "kotlinx.coroutines.FlowPreview",
+            "kotlinx.serialization.ExperimentalSerializationApi",
+        )
+    }
 }
 
 val buildInfoDir = layout.buildDirectory.dir("generated/buildinfo")
@@ -41,16 +48,24 @@ val generateBuildInfo by tasks.registering {
     }
 }
 
+// The shared social code is compiled here against the desktop Matrix bindings, not taken
+// as the social-core jar: that jar is built against sdk-android, whose compiled interfaces
+// differ from the JVM bindings (default methods, mangled internal names).
 sourceSets.main {
     kotlin.srcDir(generateBuildInfo)
+    kotlin.srcDir("../social-core/src/main/kotlin")
 }
 
 dependencies {
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
+    // The core set only (under 1 MB): the extended one adds about 37 MB to the installers.
+    implementation("org.jetbrains.compose.material:material-icons-core-desktop:1.7.3")
     implementation(libs.kotlinx.coroutines.swing)
     implementation(kotlinx.serialization.json)
     implementation(libs.okhttp.core)
+    implementation(projects.platformApi)
+    implementation(projects.matrixSdkJvm)
 
     testImplementation(libs.bundles.test)
     testImplementation(kotlinx.coroutines.test)
@@ -73,7 +88,8 @@ compose.desktop {
             description = "Anime, manga and Telegram channels with friends"
             // suggestRuntimeModules gives java.instrument and jdk.unsupported;
             // jdk.crypto.ec is needed for the TLS handshake with github.com.
-            modules("java.instrument", "jdk.unsupported", "jdk.crypto.ec")
+            // jdk.httpserver receives the browser sign-in redirect on 127.0.0.1.
+            modules("java.instrument", "jdk.unsupported", "jdk.crypto.ec", "jdk.httpserver")
 
             windows {
                 menu = true

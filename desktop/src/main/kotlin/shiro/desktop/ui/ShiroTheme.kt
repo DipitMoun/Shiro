@@ -5,25 +5,31 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-private val Ink = Color(0xFF0B0E12)
-private val Paper = Color(0xFFF0F4F8)
-private val Mist = Color(0xFF98A4B3)
-private val Seal = Color(0xFFB3261E)
-private val InkRaised = Color(0xFF161B22)
+/** Ink and paper, with the red of a seal kept for what needs the eye: the active place, the unread. */
+object ShiroPalette {
+    val Ink = Color(0xFF0B0E12)
+    val InkRaised = Color(0xFF161B22)
+    val InkLine = Color(0xFF232A33)
+    val Paper = Color(0xFFF0F4F8)
+    val Mist = Color(0xFF98A4B3)
+    val Seal = Color(0xFFB3261E)
+}
 
 private val ShiroColors = darkColorScheme(
-    primary = Paper,
-    onPrimary = Ink,
-    secondary = Mist,
-    onSecondary = Ink,
-    background = Ink,
-    onBackground = Paper,
-    surface = Ink,
-    onSurface = Paper,
-    surfaceVariant = InkRaised,
-    onSurfaceVariant = Mist,
-    error = Seal,
-    onError = Paper,
+    primary = ShiroPalette.Paper,
+    onPrimary = ShiroPalette.Ink,
+    secondary = ShiroPalette.Mist,
+    onSecondary = ShiroPalette.Ink,
+    background = ShiroPalette.Ink,
+    onBackground = ShiroPalette.Paper,
+    surface = ShiroPalette.Ink,
+    onSurface = ShiroPalette.Paper,
+    surfaceVariant = ShiroPalette.InkRaised,
+    onSurfaceVariant = ShiroPalette.Mist,
+    outline = ShiroPalette.InkLine,
+    outlineVariant = ShiroPalette.InkLine,
+    error = ShiroPalette.Seal,
+    onError = ShiroPalette.Paper,
 )
 
 @Composable

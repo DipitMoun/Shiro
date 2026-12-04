@@ -43,6 +43,8 @@ import uniffi.matrix_sdk.OAuthAuthorizationData
 class RustSessionDelegate(
     private val factory: RustMatrixClientFactory,
     private val credentialStore: SessionCredentialStore? = null,
+    /** Where the browser comes back after sign-in: the app scheme on Android, a loopback URL on desktop. */
+    private val oauthRedirectUri: () -> String = { OAUTH_REDIRECT_URI },
 ) : SessionDelegate {
 
     @Volatile
@@ -94,7 +96,7 @@ class RustSessionDelegate(
             val data = newClient.urlForOauth(
                 oauthConfiguration = OAuthConfiguration(
                     clientName = OAUTH_CLIENT_NAME,
-                    redirectUri = OAUTH_REDIRECT_URI,
+                    redirectUri = oauthRedirectUri(),
                     clientUri = OAUTH_CLIENT_URI,
                     logoUri = null,
                     tosUri = null,

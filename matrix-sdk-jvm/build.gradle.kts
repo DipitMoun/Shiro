@@ -1,3 +1,6 @@
+import java.io.FileOutputStream
+import java.io.IOException
+import java.net.HttpURLConnection
 import java.net.URI
 import java.security.MessageDigest
 
@@ -33,6 +36,48 @@ val nativesJarName = "matrix-sdk-jvm-natives-$sdkVersion-$platformKey.jar"
 fun sha256(file: File): String =
     MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) }
 
+/**
+ * Downloads [url] into [part], resuming from what is already there: a slow or unstable
+ * connection must never start a 40 MB file over. Retries until the whole length is in.
+ */
+fun downloadResuming(url: String, part: File, logger: org.gradle.api.logging.Logger) {
+    var failures = 0
+    while (true) {
+        val have = if (part.exists()) part.length() else 0L
+        val connection = URI(url).toURL().openConnection() as HttpURLConnection
+        connection.connectTimeout = 30_000
+        connection.readTimeout = 60_000
+        if (have > 0) connection.setRequestProperty("Range", "bytes=$have-")
+        try {
+            val code = connection.responseCode
+            val total: Long = when (code) {
+                // Range past the end: the file is already whole.
+                416 -> return
+                206 -> {
+                    val size = connection.getHeaderField("Content-Range")?.substringAfterLast('/')?.toLongOrNull() ?: -1L
+                    FileOutputStream(part, true).use { connection.inputStream.copyTo(it) }
+                    size
+                }
+                200 -> {
+                    val size = connection.contentLengthLong
+                    FileOutputStream(part, false).use { connection.inputStream.copyTo(it) }
+                    size
+                }
+                else -> throw IOException("HTTP $code")
+            }
+            if (total < 0 || part.length() >= total) return
+            throw IOException("connection closed at ${part.length()} of $total bytes")
+        } catch (e: IOException) {
+            failures++
+            if (failures >= 20) throw e
+            logger.lifecycle("Download interrupted (${e.message}), resuming at ${part.length()} bytes")
+            Thread.sleep(minOf(30_000L, 2_000L * failures))
+        } finally {
+            connection.disconnect()
+        }
+    }
+}
+
 /** Downloads [names] once into [dir] and checks them against SHA256SUMS. */
 fun fetchChecked(dir: File, url: String, names: List<String>, logger: org.gradle.api.logging.Logger) {
     dir.mkdirs()
@@ -41,10 +86,11 @@ fun fetchChecked(dir: File, url: String, names: List<String>, logger: org.gradle
         if (refresh || !file.exists()) {
             logger.lifecycle("Downloading $url/$name")
             val part = File(dir, "$name.part")
+            if (refresh) part.delete()
             try {
-                URI("$url/$name").toURL().openStream().use { input -> part.outputStream().use { input.copyTo(it) } }
+                downloadResuming("$url/$name", part, logger)
             } catch (e: Exception) {
-                part.delete()
+                // The .part stays: the next build picks up where this one stopped.
                 throw GradleException("Cannot download $url/$name (${e.message}). Has the Matrix SDK JVM workflow published it?", e)
             }
             file.delete()
