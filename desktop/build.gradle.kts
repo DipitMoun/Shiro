@@ -63,5 +63,35 @@ tasks.test {
 compose.desktop {
     application {
         mainClass = "shiro.desktop.MainKt"
+
+        nativeDistributions {
+            targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
+            packageName = "Shiro"
+            // jpackage refuses a major version of 0 on macOS; the app itself shows shiro.versionName.
+            packageVersion = "1.0.$shiroVersionCode"
+            vendor = "DipitMoun"
+            description = "Anime, manga and Telegram channels with friends"
+            // suggestRuntimeModules gives java.instrument and jdk.unsupported;
+            // jdk.crypto.ec is needed for the TLS handshake with github.com.
+            modules("java.instrument", "jdk.unsupported", "jdk.crypto.ec")
+
+            windows {
+                menu = true
+                shortcut = true
+                perUserInstall = true
+                upgradeUuid = "6270a8e8-2db3-4356-8d6c-dea8980bb798"
+                iconFile.set(project.file("icons/shiro.ico"))
+            }
+            macOS {
+                bundleID = "io.github.DipitMoun.shiro.desktop"
+                // Built from icons/shiro.png with sips and iconutil on the macOS CI runner.
+                val icns = project.file("icons/shiro.icns")
+                if (icns.exists()) iconFile.set(icns)
+            }
+            linux {
+                packageName = "shiro"
+                iconFile.set(project.file("icons/shiro.png"))
+            }
+        }
     }
 }

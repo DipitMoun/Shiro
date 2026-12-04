@@ -119,3 +119,6 @@ push-gateway/.dev.vars
 # Release tooling: APKs kept to build patches, and what is ready to publish
 release-archive/
 dist/
+
+# Generated on the macOS CI runner from desktop/icons/shiro.png
+desktop/icons/shiro.icns
