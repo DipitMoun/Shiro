@@ -75,7 +75,10 @@ function main() {
     console.log(`Runtime artifacts: ${current.length}, none new.`);
   }
 
-  if (args.apk) {
+  if ("apk" in args && !args.apk) {
+    failed = true;
+    console.error("No arm64-v8a release APK was built, cannot compare size");
+  } else if (args.apk) {
     const apkBytes = fs.statSync(args.apk).size;
     try {
       const { ok, growth } = sizeVerdict(apkBytes, Number(args["reference-bytes"]));

@@ -27,6 +27,11 @@ on:
 permissions:
   contents: write
 
+# Publishing builds from the release tag, never from the branch the run was started from.
+# A manual run with publish off builds the ref it was started from, to try a branch.
+env:
+  SOURCE_REF: ${{ github.event_name == 'release' && github.event.release.tag_name || (github.event_name == 'workflow_dispatch' && inputs.publish && inputs.tag) || '' }}
+
 jobs:
   check:
     runs-on: ubuntu-22.04
@@ -38,7 +43,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'release' && github.event.release.tag_name || '' }}
+          ref: ${{ env.SOURCE_REF }}
 
       - name: Read the version and compare it with the tag
         id: version
@@ -94,7 +99,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'release' && github.event.release.tag_name || '' }}
+          ref: ${{ env.SOURCE_REF }}
 
       - uses: actions/setup-java@v4
         with:
@@ -145,7 +150,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'release' && github.event.release.tag_name || '' }}
+          ref: ${{ env.SOURCE_REF }}
 
       - uses: actions/download-artifact@v4
         with:

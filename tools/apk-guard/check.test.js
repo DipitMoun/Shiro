@@ -32,3 +32,18 @@ test("missing reference size fails", () => {
   assert.throws(() => sizeVerdict(84_000_000, NaN), /reference/);
   assert.throws(() => sizeVerdict(84_000_000, 0), /reference/);
 });
+
+test("an empty --apk fails instead of skipping the size check", () => {
+  const { spawnSync } = require("node:child_process");
+  const path = require("node:path");
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "apk-guard-"));
+  const deps = path.join(dir, "deps.txt");
+  fs.writeFileSync(deps, "+--- a.b:c:1.0\n");
+  fs.writeFileSync(path.join(dir, "baseline.txt"), "a.b:c\n");
+  const run = spawnSync(process.execPath, [path.join(__dirname, "check.js"), "--deps", deps,
+    "--baseline", path.join(dir, "baseline.txt"), "--apk", "", "--reference-bytes", "84065313"], { encoding: "utf8" });
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /No arm64-v8a release APK was built/);
+});
