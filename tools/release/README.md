@@ -7,7 +7,7 @@ tu publies des fichiers.
 
 ## À chaque version
 
-1. Dans `app/build.gradle.kts`, monte `versionCode` (et `versionName`). L'app ne propose une
+1. Dans `gradle.properties`, monte `shiro.versionCode` (et `shiro.versionName`). Ces deux valeurs servent à l'app Android et à la version ordinateur. L'app ne propose une
    mise à jour que si `versionCode` est plus grand que celui installé.
 2. Mets à jour la section « Quoi de neuf » de `WHATS-NEW.md` : c'est le texte affiché au testeur.
 3. Compile : `./gradlew :app:assembleRelease`

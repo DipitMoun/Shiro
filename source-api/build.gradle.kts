@@ -17,8 +17,8 @@ kotlin {
                 api(libs.jsoup)
                 api(aniyomilibs.nanohttpd)
 
-                implementation(project.dependencies.platform(compose.bom))
-                implementation(compose.runtime)
+                implementation(project.dependencies.platform(composeLibs.bom))
+                implementation(composeLibs.runtime)
             }
         }
         val androidMain by getting {

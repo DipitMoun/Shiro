@@ -23,7 +23,7 @@ dependencyResolutionManagement {
         create("androidx") {
             from(files("gradle/androidx.versions.toml"))
         }
-        create("compose") {
+        create("composeLibs") {
             from(files("gradle/compose.versions.toml"))
         }
         create("aniyomilibs") {
@@ -50,6 +50,7 @@ include(":core-metadata")
 include(":core:archive")
 include(":core:common")
 include(":data")
+include(":desktop")
 include(":domain")
 include(":i18n")
 include(":i18n-aniyomi")

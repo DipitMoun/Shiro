@@ -9,6 +9,7 @@ plugins {
     alias(libs.plugins.aboutLibraries) apply false
     alias(libs.plugins.moko) apply false
     alias(libs.plugins.sqldelight) apply false
+    alias(libs.plugins.jetbrains.compose) apply false
 }
 
 tasks.register<Delete>("clean") {
