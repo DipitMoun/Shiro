@@ -1,21 +1,19 @@
 package eu.kanade.tachiyomi.data.social.friends
 
-import android.content.Context
-import androidx.core.content.edit
+import eu.kanade.tachiyomi.data.social.platform.SocialNotifier
+import shiro.platform.KeyValueStores
 import eu.kanade.tachiyomi.data.social.matrix.MatrixSessionManager
 import eu.kanade.tachiyomi.data.social.matrix.SocialResult
 import eu.kanade.tachiyomi.data.social.matrix.SocialSessionState
 import eu.kanade.tachiyomi.data.social.matrix.media.SocialAvatarLoader
 import eu.kanade.tachiyomi.data.social.matrix.room.SocialRoomService
-import eu.kanade.tachiyomi.ui.social.SocialNotificationHelper
-import eu.kanade.tachiyomi.ui.social.SocialNotificationState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import logcat.LogPriority
-import tachiyomi.core.common.util.system.logcat
+import shiro.platform.LogPriority
+import shiro.platform.logcat
 
 /**
  * Single source of truth for pending friend requests.
@@ -24,7 +22,8 @@ import tachiyomi.core.common.util.system.logcat
  * the system notification, so a request shows up without restarting the app.
  */
 class SocialInviteMonitor(
-    private val context: Context,
+    stores: KeyValueStores,
+    private val notifier: SocialNotifier,
     private val accepter: SocialFriendInviteAccepter,
     private val friends: SocialFriendStore,
     private val roomService: SocialRoomService,
@@ -36,7 +35,7 @@ class SocialInviteMonitor(
     val invites: StateFlow<List<SocialRoomInvite>> = _invites.asStateFlow()
 
     private val mutex = Mutex()
-    private val prefs = context.getSharedPreferences("social_invites", Context.MODE_PRIVATE)
+    private val prefs = stores.open("social_invites")
 
     /** Every pending room invitation, several per person (one per work room). */
     @Volatile
@@ -98,10 +97,10 @@ class SocialInviteMonitor(
         // notification is keyed by person, not by room: the representative room of a person
         // changes as their invitations arrive one by one.
         val shown = prefs.getStringSet(KEY_SHOWN_REQUESTS, emptySet()).orEmpty()
-        (shown - requestKeys).forEach { SocialNotificationHelper.cancelInvite(context, it) }
+        (shown - requestKeys).forEach { notifier.cancelInvite(it) }
 
         val fresh = requests.filter { it.requestKey() !in notified }
-        val foreground = SocialNotificationState.isAppForeground
+        val foreground = notifier.isAppForeground
         logcat(LogPriority.INFO) {
             "invites: ${requests.size} request(s), ${fresh.size} new, foreground=$foreground"
         }
@@ -110,7 +109,7 @@ class SocialInviteMonitor(
                 val avatar = invite.inviterMxid?.let { mxid ->
                     runCatching { avatarLoader.loadProfileAvatar(mxid, AVATAR_SIZE) }.getOrNull()
                 }
-                SocialNotificationHelper.showInvite(context, invite, invite.requestKey(), avatar)
+                notifier.showInvite(invite, invite.requestKey(), avatar)
             }
         }
         // In the foreground the popup shows the request: it counts as seen.
@@ -175,7 +174,7 @@ class SocialInviteMonitor(
         pendingRooms = pendingRooms.filterNot { it.roomId in rooms }
         pushedRooms = pushedRooms.filterNot { it.roomId in rooms }
         _invites.value = _invites.value.filterNot { it.requestKey() == key || it.roomId in rooms }
-        SocialNotificationHelper.cancelInvite(context, key)
+        notifier.cancelInvite(key)
         val notified = prefs.getStringSet(KEY_NOTIFIED, emptySet()).orEmpty()
         prefs.edit { putStringSet(KEY_NOTIFIED, notified - key) }
     }

@@ -1,7 +1,9 @@
 package eu.kanade.tachiyomi.data.social.activity
 
-import android.content.Context
-import androidx.core.content.edit
+import eu.kanade.tachiyomi.data.social.platform.LibraryWorks
+import eu.kanade.tachiyomi.data.social.platform.SocialNotifier
+import shiro.platform.AppDirectories
+import shiro.platform.KeyValueStores
 import eu.kanade.tachiyomi.data.social.friends.SocialFriendStore
 import eu.kanade.tachiyomi.data.social.matrix.MatrixSessionManager
 import eu.kanade.tachiyomi.data.social.matrix.SocialResult
@@ -9,7 +11,6 @@ import eu.kanade.tachiyomi.data.social.matrix.SocialSessionState
 import eu.kanade.tachiyomi.data.social.matrix.media.SocialAvatarLoader
 import eu.kanade.tachiyomi.data.social.matrix.room.MatrixRoomTransport
 import eu.kanade.tachiyomi.data.social.matrix.sync.SocialNotificationCursor
-import eu.kanade.tachiyomi.ui.social.SocialNotificationHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,7 +25,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
-import logcat.LogPriority
+import shiro.platform.LogPriority
 import org.matrix.rustcomponents.sdk.Client
 import org.matrix.rustcomponents.sdk.DateDividerMode
 import org.matrix.rustcomponents.sdk.EventOrTransactionId
@@ -40,9 +41,7 @@ import org.matrix.rustcomponents.sdk.TimelineFocus
 import org.matrix.rustcomponents.sdk.TimelineItem
 import org.matrix.rustcomponents.sdk.TimelineItemContent
 import org.matrix.rustcomponents.sdk.TimelineListener
-import tachiyomi.core.common.util.system.logcat
-import tachiyomi.domain.entries.anime.interactor.GetLibraryAnime
-import tachiyomi.domain.entries.manga.interactor.GetLibraryManga
+import shiro.platform.logcat
 import uniffi.matrix_sdk_ui.TimelineReadReceiptTracking
 import java.util.Collections
 
@@ -54,20 +53,21 @@ import java.util.Collections
  * feed and watched live for "your friend added X, you might like it" notifications.
  */
 class SocialActivityService(
-    private val context: Context,
+    stores: KeyValueStores,
+    dirs: AppDirectories,
+    private val notifier: SocialNotifier,
     private val session: MatrixSessionManager,
     private val transport: MatrixRoomTransport,
     private val friends: SocialFriendStore,
-    private val getLibraryAnime: GetLibraryAnime,
-    private val getLibraryManga: GetLibraryManga,
+    private val library: LibraryWorks,
     private val cursor: SocialNotificationCursor,
     private val avatarLoader: SocialAvatarLoader,
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val prefs = context.getSharedPreferences("social_activity", Context.MODE_PRIVATE)
+    private val prefs = stores.open("social_activity")
     private val roomMutex = Mutex()
-    private val store = ActivityFeedStore(java.io.File(context.filesDir, "social"))
+    private val store = ActivityFeedStore(java.io.File(dirs.dataDir, "social"))
 
     private val _feed = MutableStateFlow<List<SocialActivityItem>>(emptyList())
 
@@ -106,25 +106,23 @@ class SocialActivityService(
                 }
         }
         scope.launch {
-            getLibraryAnime.subscribe()
-                .map { list -> list.map { it.anime }.distinctBy { it.id } }
+            library.anime()
                 .collect { animes ->
                     publishAdditions(
                         kind = SocialActivityKind.ANIME_ADDED,
                         current = animes.associate {
-                            it.id to AddedWork(it.title, it.thumbnailUrl, eu.kanade.tachiyomi.data.social.WorkSourceRefs.forAnime(it))
+                            it.id to AddedWork(it.title, it.thumbnailUrl, it.sourceRef)
                         },
                     )
                 }
         }
         scope.launch {
-            getLibraryManga.subscribe()
-                .map { list -> list.map { it.manga }.distinctBy { it.id } }
+            library.manga()
                 .collect { mangas ->
                     publishAdditions(
                         kind = SocialActivityKind.MANGA_ADDED,
                         current = mangas.associate {
-                            it.id to AddedWork(it.title, it.thumbnailUrl, eu.kanade.tachiyomi.data.social.WorkSourceRefs.forManga(it))
+                            it.id to AddedWork(it.title, it.thumbnailUrl, it.sourceRef)
                         },
                     )
                 }
@@ -177,8 +175,7 @@ class SocialActivityService(
             val actorName = friends.friends.value.firstOrNull { it.mxid == activity.actorMxid }?.displayName
                 ?: activity.actorMxid.substringBefore(':').removePrefix("@")
             val avatar = runCatching { avatarLoader.loadProfileAvatar(activity.actorMxid, 128) }.getOrNull()
-            val banner = eu.kanade.tachiyomi.ui.social.ActivityCoverBanner.load(activity.coverUrl)
-            SocialNotificationHelper.showActivity(context, activity, actorName, avatar, banner)
+            notifier.showActivity(activity, actorName, avatar)
         }
     }
 
@@ -200,7 +197,7 @@ class SocialActivityService(
         libraryTitles = libraryTitles + current.values.map { normalize(it.title) }
 
         val key = "known_${kind.name}_$self"
-        val known = prefs.getStringSet(key, null)
+        val known = if (prefs.contains(key)) prefs.getStringSet(key, emptySet()) else null
         val currentIds = current.keys.mapTo(mutableSetOf()) { it.toString() }
         prefs.edit { putStringSet(key, currentIds) }
         // First run: the existing library is history, not news.

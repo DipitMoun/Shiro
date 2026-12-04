@@ -18,7 +18,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
-import logcat.LogPriority
+import shiro.platform.LogPriority
 import org.matrix.rustcomponents.sdk.Client
 import org.matrix.rustcomponents.sdk.DateDividerMode
 import org.matrix.rustcomponents.sdk.EventOrTransactionId
@@ -39,7 +39,7 @@ import org.matrix.rustcomponents.sdk.TimelineFocus
 import org.matrix.rustcomponents.sdk.TimelineItem
 import org.matrix.rustcomponents.sdk.TimelineItemContent
 import org.matrix.rustcomponents.sdk.TimelineListener
-import tachiyomi.core.common.util.system.logcat
+import shiro.platform.logcat
 import uniffi.matrix_sdk_ui.TimelineReadReceiptTracking
 import java.util.concurrent.ConcurrentHashMap
 

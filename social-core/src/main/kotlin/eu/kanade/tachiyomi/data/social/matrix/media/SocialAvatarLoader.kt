@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.data.social.matrix.media
 
+import shiro.platform.LogPriority
+import shiro.platform.ShiroLog
 import kotlinx.coroutines.CancellationException
 import org.matrix.rustcomponents.sdk.Client
 import org.matrix.rustcomponents.sdk.MediaSource
@@ -25,7 +27,7 @@ class RustSocialAvatarLoader(
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (t: Throwable) {
-            android.util.Log.w("SocialAvatar", "avatar load failed: ${t.message}")
+            ShiroLog.log("SocialAvatar", LogPriority.WARN) { "avatar load failed: ${t.message}" }
             null
         }
     }
@@ -37,7 +39,7 @@ class RustSocialAvatarLoader(
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (t: Throwable) {
-            android.util.Log.w("SocialAvatar", "own avatar URL failed: ${t.message}")
+            ShiroLog.log("SocialAvatar", LogPriority.WARN) { "own avatar URL failed: ${t.message}" }
             null
         } ?: return null
         return loadAvatar(url, sizePx)
@@ -50,7 +52,7 @@ class RustSocialAvatarLoader(
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (t: Throwable) {
-            android.util.Log.w("SocialAvatar", "profile avatar failed for $mxid: ${t.message}")
+            ShiroLog.log("SocialAvatar", LogPriority.WARN) { "profile avatar failed for $mxid: ${t.message}" }
             null
         } ?: return null
         return loadAvatar(url, sizePx)

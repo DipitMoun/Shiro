@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.data.social.matrix.session
 
+import shiro.platform.LogPriority
+import shiro.platform.ShiroLog
 import eu.kanade.tachiyomi.data.social.matrix.AuthFailureReason
 import eu.kanade.tachiyomi.data.social.matrix.MatrixSessionManager
 import eu.kanade.tachiyomi.data.social.matrix.session.RustSessionDelegate
@@ -134,11 +136,11 @@ class RustMatrixSessionManager(
     override suspend fun logout(): SocialResult<Unit> {
         val closed = delegate.close() // best-effort: never block clearing local data
         if (closed is SocialResult.Failure) {
-            android.util.Log.e("SocialOverlay", "logout: client close failed", null)
+            ShiroLog.log("SocialOverlay", LogPriority.ERROR) { "logout: client close failed" }
         }
         val wiped = delegate.wipeLocalData()
         if (wiped is SocialResult.Failure) {
-            android.util.Log.e("SocialOverlay", "logout: Matrix store wipe failed", null)
+            ShiroLog.log("SocialOverlay", LogPriority.ERROR) { "logout: Matrix store wipe failed" }
         }
         accountDataCleaner.clear()
 

@@ -23,6 +23,7 @@ import coil3.request.crossfade
 import coil3.util.DebugLogger
 import dev.mihon.injekt.patchInjekt
 import eu.kanade.tachiyomi.platform.AndroidLogSink
+import eu.kanade.tachiyomi.platform.AndroidSystemLogSink
 import shiro.platform.ShiroLog
 import eu.kanade.domain.DomainModule
 import eu.kanade.domain.SYDomainModule
@@ -92,6 +93,7 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         super<Application>.onCreate()
         patchInjekt()
         ShiroLog.sink = AndroidLogSink
+        ShiroLog.systemSink = AndroidSystemLogSink
 
         // Matrix Rust SDK: rustls-platform-verifier needs the Android Context
         // before the first TLS handshake, then initPlatform starts the FFI

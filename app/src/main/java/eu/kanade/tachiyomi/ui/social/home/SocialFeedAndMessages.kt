@@ -347,7 +347,7 @@ private fun ConversationRow(conversation: SocialConversation, onClick: () -> Uni
                     text = when {
                         conversation.lastBody == null -> "Aucun message"
                         sender != null -> "$sender : ${conversation.lastBody}"
-                        else -> conversation.lastBody
+                        else -> conversation.lastBody.orEmpty()
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = if (unread) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,

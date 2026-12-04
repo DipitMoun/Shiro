@@ -1,6 +1,9 @@
 package eu.kanade.tachiyomi.data.social.matrix
 
-import android.content.Context
+import eu.kanade.tachiyomi.data.social.platform.MatrixStoreKeys
+import shiro.platform.AppDirectories
+import shiro.platform.LogPriority
+import shiro.platform.ShiroLog
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -23,14 +26,14 @@ import org.matrix.rustcomponents.sdk.SqliteStoreBuilder
  * reachable from tests and must not be invoked from production code.
  */
 class RustMatrixClientFactory(
-    private val context: Context,
-    private val keyProvider: MatrixStoreKeyProvider,
+    private val dirs: AppDirectories,
+    private val keyProvider: MatrixStoreKeys,
 ) {
 
     /**
      * Builds an offline [Client] for [homeserverUrl].
      *
-     * Reads the passphrase from [MatrixStoreKeyProvider] (Android Keystore backed),
+     * Reads the passphrase from [MatrixStoreKeys] (Android Keystore backed on Android),
      * lays out the encrypted store under `filesDir/social/matrix/data` and
      * `cacheDir/social/matrix/cache`, then assembles a [ClientBuilder] with the
      * thread/E2EE flags documented in `P2-01-SDK-SPIKE.md`.
@@ -45,8 +48,8 @@ class RustMatrixClientFactory(
         val passphraseText = String(passphrase, Charsets.UTF_8)
         passphrase.fill(0)
 
-        val dataDir = File(context.filesDir, STORE_DATA_DIR).apply { mkdirs() }
-        val cacheDir = File(context.cacheDir, STORE_CACHE_DIR).apply { mkdirs() }
+        val dataDir = File(dirs.dataDir, STORE_DATA_DIR).apply { mkdirs() }
+        val cacheDir = File(dirs.cacheDir, STORE_CACHE_DIR).apply { mkdirs() }
 
         val storeBuilder = SqliteStoreBuilder(
             dataPath = dataDir.absolutePath,
@@ -73,13 +76,13 @@ class RustMatrixClientFactory(
      */
     suspend fun wipeLocalStore(): Boolean = withContext(Dispatchers.IO) {
         try {
-            val dataDir = File(context.filesDir, STORE_DATA_DIR)
-            val cacheDir = File(context.cacheDir, STORE_CACHE_DIR)
+            val dataDir = File(dirs.dataDir, STORE_DATA_DIR)
+            val cacheDir = File(dirs.cacheDir, STORE_CACHE_DIR)
             val dataDeleted = !dataDir.exists() || dataDir.deleteRecursively()
             val cacheDeleted = !cacheDir.exists() || cacheDir.deleteRecursively()
             dataDeleted && cacheDeleted
         } catch (t: Throwable) {
-            android.util.Log.e("SocialOverlay", "wipeLocalStore failed", t)
+            ShiroLog.log("SocialOverlay", LogPriority.ERROR, t) { "wipeLocalStore failed" }
             false
         }
     }

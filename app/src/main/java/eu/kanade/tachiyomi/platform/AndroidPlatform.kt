@@ -74,3 +74,16 @@ object AndroidLogSink : LogSink {
         LogPriority.ERROR -> AndroidLogPriority.ERROR
     }
 }
+
+/** Logs under a fixed tag go straight to android.util.Log, written in release builds too, as before. */
+object AndroidSystemLogSink : LogSink {
+    override fun log(priority: LogPriority, tag: String, message: String, throwable: Throwable?) {
+        when (priority) {
+            LogPriority.VERBOSE -> android.util.Log.v(tag, message, throwable)
+            LogPriority.DEBUG -> android.util.Log.d(tag, message, throwable)
+            LogPriority.INFO -> android.util.Log.i(tag, message, throwable)
+            LogPriority.WARN -> android.util.Log.w(tag, message, throwable)
+            LogPriority.ERROR -> android.util.Log.e(tag, message, throwable)
+        }
+    }
+}

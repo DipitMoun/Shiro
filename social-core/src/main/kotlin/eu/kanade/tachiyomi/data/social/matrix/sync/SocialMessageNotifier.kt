@@ -1,13 +1,12 @@
 package eu.kanade.tachiyomi.data.social.matrix.sync
 
-import uy.kohesive.injekt.api.get
-import android.content.Context
+import eu.kanade.tachiyomi.data.social.platform.MessageNotification
+import eu.kanade.tachiyomi.data.social.platform.SocialNotifier
+import shiro.platform.KeyValueStores
 import eu.kanade.tachiyomi.data.social.matrix.SocialRoomKey
 import eu.kanade.tachiyomi.data.social.matrix.media.SocialAvatarLoader
-import eu.kanade.tachiyomi.ui.social.SocialNotificationHelper
-import eu.kanade.tachiyomi.ui.social.SocialNotificationState
-import logcat.LogPriority
-import tachiyomi.core.common.util.system.logcat
+import shiro.platform.LogPriority
+import shiro.platform.logcat
 
 /**
  * Decides whether a received message deserves a notification, and posts it.
@@ -16,7 +15,8 @@ import tachiyomi.core.common.util.system.logcat
  * apply the same rules and a message seen by both is notified once.
  */
 class SocialMessageNotifier(
-    private val context: Context,
+    private val notifier: SocialNotifier,
+    private val stores: KeyValueStores,
     private val cursor: SocialNotificationCursor,
     private val avatarLoader: SocialAvatarLoader,
     private val subscriptions: eu.kanade.tachiyomi.data.social.home.ThreadSubscriptions? = null,
@@ -61,7 +61,7 @@ class SocialMessageNotifier(
         }
 
         // The level chosen for the room: everything, only the mentions of the user, or nothing.
-        when (eu.kanade.tachiyomi.data.social.home.RoomNotificationLevels.get(uy.kohesive.injekt.Injekt.get<shiro.platform.KeyValueStores>(), roomId)) {
+        when (eu.kanade.tachiyomi.data.social.home.RoomNotificationLevels.get(stores, roomId)) {
             eu.kanade.tachiyomi.data.social.home.NotificationLevel.SILENT -> {
                 logcat(LogPriority.INFO) { "skip $eventId: room is silent" }
                 return false
@@ -76,25 +76,26 @@ class SocialMessageNotifier(
         }
 
         // Already reading this conversation: no notification.
-        if (SocialNotificationState.isAppForeground && SocialNotificationState.activeRoomId == roomId) {
+        if (notifier.isAppForeground && notifier.activeRoomId == roomId) {
             logcat(LogPriority.INFO) { "skip $eventId: conversation open" }
             return false
         }
 
         val avatar = runCatching { avatarLoader.loadProfileAvatar(senderMxid, AVATAR_SIZE) }.getOrNull()
-        SocialNotificationHelper.showMessage(
-            context,
-            roomId = roomId,
-            workId = roomKey?.workId?.toString(),
-            authorMxid = roomKey?.authorMxid ?: homeOwner,
-            selfMxid = selfMxid,
-            senderDisplayName = senderDisplayName?.takeIf { it.isNotBlank() }
-                ?: senderMxid.substringBefore(":").removePrefix("@"),
-            senderMxid = senderMxid,
-            body = body,
-            timestamp = timestamp,
-            avatarBytes = avatar,
-            roomTitle = roomDisplayName?.takeIf { it.isNotBlank() } ?: roomKey?.roomName(null, null) ?: "Salon Shiro",
+        notifier.showMessage(
+            MessageNotification(
+                roomId = roomId,
+                workId = roomKey?.workId?.toString(),
+                authorMxid = roomKey?.authorMxid ?: homeOwner,
+                selfMxid = selfMxid,
+                senderDisplayName = senderDisplayName?.takeIf { it.isNotBlank() }
+                    ?: senderMxid.substringBefore(":").removePrefix("@"),
+                senderMxid = senderMxid,
+                body = body,
+                timestamp = timestamp,
+                avatarBytes = avatar,
+                roomTitle = roomDisplayName?.takeIf { it.isNotBlank() } ?: roomKey?.roomName(null, null) ?: "Salon Shiro",
+            ),
         )
         logcat(LogPriority.INFO) { "notification posted for $eventId" }
         return true

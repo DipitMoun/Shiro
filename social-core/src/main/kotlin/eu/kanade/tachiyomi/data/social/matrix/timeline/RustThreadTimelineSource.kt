@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.data.social.matrix.timeline
 
+import shiro.platform.LogPriority
+import shiro.platform.ShiroLog
 import eu.kanade.tachiyomi.data.social.matrix.AuthFailureReason
 import eu.kanade.tachiyomi.data.social.matrix.SocialError
 import eu.kanade.tachiyomi.data.social.matrix.SocialResult
@@ -131,7 +133,7 @@ class RustThreadTimelineSource(
         try {
             timeline.paginateBackwards(30.toUShort())
         } catch (t: Throwable) {
-            android.util.Log.w("SocialOverlaySync", "initial timeline hydration failed", t)
+            ShiroLog.log("SocialOverlaySync", LogPriority.WARN, t) { "initial timeline hydration failed" }
         }
 
         awaitClose {

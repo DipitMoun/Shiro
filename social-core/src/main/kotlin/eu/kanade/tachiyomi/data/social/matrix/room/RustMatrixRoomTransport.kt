@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.data.social.matrix.room
 
+import shiro.platform.LogPriority
+import shiro.platform.ShiroLog
 import eu.kanade.tachiyomi.data.social.matrix.AuthFailureReason
 import eu.kanade.tachiyomi.data.social.matrix.SocialError
 import eu.kanade.tachiyomi.data.social.matrix.SocialResult
@@ -69,17 +71,10 @@ class RustMatrixRoomTransport(
                 try {
                     room.sendStateEventRaw("org.shiro.room", "", initialStateJson, null)
                 } catch (t: Throwable) {
-                    android.util.Log.e(
-                        "SocialOverlay",
-                        "createRoom: org.shiro.room state failed (room kept)",
-                        t,
-                    )
+                    ShiroLog.log("SocialOverlay", LogPriority.ERROR, t) { "createRoom: org.shiro.room state failed (room kept)" }
                 }
             } else {
-                android.util.Log.w(
-                    "SocialOverlay",
-                    "createRoom: room $roomId not in local store yet",
-                )
+                ShiroLog.log("SocialOverlay", LogPriority.WARN) { "createRoom: room $roomId not in local store yet" }
             }
 
             SocialResult.Success(roomId)

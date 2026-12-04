@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.data.social.matrix.session
 
+import shiro.platform.LogPriority
+import shiro.platform.ShiroLog
 import eu.kanade.tachiyomi.data.social.matrix.AuthFailureReason
 import eu.kanade.tachiyomi.data.social.matrix.MatrixTransport
 import eu.kanade.tachiyomi.data.social.matrix.RustMatrixClientFactory
@@ -73,7 +75,7 @@ class RustSessionDelegate(
         close()
         discardPendingOAuth()
         if (!factory.wipeLocalStore()) {
-            android.util.Log.e("SocialOverlay", "oauth: failed to wipe previous Matrix store")
+            ShiroLog.log("SocialOverlay", LogPriority.ERROR) { "oauth: failed to wipe previous Matrix store" }
         }
         val newClient = try {
             factory.create(homeserverUrl, tokenPersistence)
@@ -166,7 +168,7 @@ class RustSessionDelegate(
         // A password login always starts a new device. Never reuse the previous
         // account's encrypted SQLite/crypto store, even if a logout wipe failed.
         if (!factory.wipeLocalStore()) {
-            android.util.Log.e("SocialOverlay", "login: failed to wipe previous Matrix store")
+            ShiroLog.log("SocialOverlay", LogPriority.ERROR) { "login: failed to wipe previous Matrix store" }
         }
 
         val newClient = try {
@@ -256,18 +258,18 @@ class RustSessionDelegate(
     private fun startSync(client: Client) {
         syncJob = syncScope.launch {
             try {
-                android.util.Log.e("SocialOverlay", "startSync: building SyncService")
+                ShiroLog.log("SocialOverlay", LogPriority.ERROR) { "startSync: building SyncService" }
                 val service = client.syncService().finish()
                 syncService = service
-                android.util.Log.e("SocialOverlay", "startSync: calling start()")
+                ShiroLog.log("SocialOverlay", LogPriority.ERROR) { "startSync: calling start()" }
                 service.start()
-                android.util.Log.e("SocialOverlay", "startSync: SUCCESS (state loop starting)")
+                ShiroLog.log("SocialOverlay", LogPriority.ERROR) { "startSync: SUCCESS (state loop starting)" }
 
                 superviseSync(service)
             } catch (c: CancellationException) {
                 throw c
             } catch (t: Throwable) {
-                android.util.Log.e("SocialOverlay", "startSync FAILED", t)
+                ShiroLog.log("SocialOverlay", LogPriority.ERROR, t) { "startSync FAILED" }
             }
         }
     }
@@ -284,7 +286,7 @@ class RustSessionDelegate(
         var restartDelayMs = SYNC_RESTART_MIN_MS
         syncStateHandle = service.state(object : org.matrix.rustcomponents.sdk.SyncServiceStateObserver {
             override fun onUpdate(state: SyncServiceState) {
-                android.util.Log.i("SocialSync", "Sync state: $state")
+                ShiroLog.log("SocialSync", LogPriority.INFO) { "Sync state: $state" }
                 when (state) {
                     SyncServiceState.RUNNING -> restartDelayMs = SYNC_RESTART_MIN_MS
                     SyncServiceState.ERROR -> {
@@ -294,9 +296,9 @@ class RustSessionDelegate(
                             delay(delayMs)
                             // Logged out or replaced meanwhile: leave it alone.
                             if (syncService !== service) return@launch
-                            android.util.Log.i("SocialSync", "restarting sync after error")
+                            ShiroLog.log("SocialSync", LogPriority.INFO) { "restarting sync after error" }
                             runCatching { service.start() }
-                                .onFailure { android.util.Log.w("SocialSync", "sync restart failed", it) }
+                                .onFailure { ShiroLog.log("SocialSync", LogPriority.WARN, it) { "sync restart failed" } }
                         }
                     }
                     else -> Unit
@@ -316,12 +318,12 @@ class RustSessionDelegate(
         syncService = null
         return try {
             svc.stop()
-            android.util.Log.e("SocialOverlay", "stopSync: stopped")
+            ShiroLog.log("SocialOverlay", LogPriority.ERROR) { "stopSync: stopped" }
             SocialResult.Success(Unit)
         } catch (c: CancellationException) {
             throw c
         } catch (t: Throwable) {
-            android.util.Log.e("SocialOverlay", "stopSync FAILED", t)
+            ShiroLog.log("SocialOverlay", LogPriority.ERROR, t) { "stopSync FAILED" }
             SocialResult.Failure(SocialError.Unknown("Sync stop failed: ${t.message}", t))
         }
     }

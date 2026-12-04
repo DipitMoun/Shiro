@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.data.social.matrix
 
+import eu.kanade.tachiyomi.data.social.platform.MatrixStoreKeys
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -18,7 +19,7 @@ import javax.crypto.spec.GCMParameterSpec
  * key, and persisted as Base64-encoded ciphertext and IV in private shared preferences. Each call
  * returns a newly decrypted byte array; callers should clear it after passing it to the SDK.
  */
-class MatrixStoreKeyProvider(context: Context) {
+class MatrixStoreKeyProvider(context: Context) : MatrixStoreKeys {
 
     private val preferences = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
 
@@ -29,7 +30,7 @@ class MatrixStoreKeyProvider(context: Context) {
      * are reported instead of silently replacing the key and making an existing store unreadable.
      */
     @Throws(MatrixStoreKeyException::class)
-    fun getPassphrase(): ByteArray = synchronized(lock) {
+    override fun getPassphrase(): ByteArray = synchronized(lock) {
         try {
             val keyStore = loadKeyStore()
             val ciphertext = preferences.getString(CIPHERTEXT_KEY, null)

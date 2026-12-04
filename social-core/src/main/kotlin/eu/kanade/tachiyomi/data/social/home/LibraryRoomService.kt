@@ -1,10 +1,9 @@
 package eu.kanade.tachiyomi.data.social.home
 
-import android.content.Context
-import androidx.core.content.edit
-import eu.kanade.tachiyomi.data.multisource.MultiSourceWorkStore
+import eu.kanade.tachiyomi.data.social.platform.LibraryWork
+import eu.kanade.tachiyomi.data.social.platform.LibraryWorks
+import shiro.platform.KeyValueStores
 import eu.kanade.tachiyomi.data.social.WorkSourceRef
-import eu.kanade.tachiyomi.data.social.WorkSourceRefs
 import eu.kanade.tachiyomi.data.social.friends.SocialFriendStore
 import eu.kanade.tachiyomi.data.social.identity.WorkId
 import eu.kanade.tachiyomi.data.social.matrix.MatrixSessionManager
@@ -28,7 +27,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
-import logcat.LogPriority
+import shiro.platform.LogPriority
 import org.matrix.rustcomponents.sdk.DateDividerMode
 import org.matrix.rustcomponents.sdk.EventOrTransactionId
 import org.matrix.rustcomponents.sdk.MessageType
@@ -41,11 +40,7 @@ import org.matrix.rustcomponents.sdk.TimelineFocus
 import org.matrix.rustcomponents.sdk.TimelineItem
 import org.matrix.rustcomponents.sdk.TimelineItemContent
 import org.matrix.rustcomponents.sdk.TimelineListener
-import tachiyomi.core.common.util.system.logcat
-import tachiyomi.domain.entries.anime.interactor.GetLibraryAnime
-import tachiyomi.domain.entries.anime.model.Anime
-import tachiyomi.domain.entries.manga.interactor.GetLibraryManga
-import tachiyomi.domain.entries.manga.model.Manga
+import shiro.platform.logcat
 import uniffi.matrix_sdk_ui.TimelineReadReceiptTracking
 import java.util.Collections
 
@@ -58,19 +53,17 @@ data class OwnLibraryEntry(val entry: LibraryEntry, val hidden: Boolean)
  * right work for anybody.
  */
 class LibraryRoomService(
-    context: Context,
+    stores: KeyValueStores,
     private val session: MatrixSessionManager,
     private val homes: HomeRoomService,
     private val friends: SocialFriendStore,
     private val dispatcher: SocialCommandDispatcher,
     private val transport: MatrixRoomTransport,
-    private val getLibraryAnime: GetLibraryAnime,
-    private val getLibraryManga: GetLibraryManga,
-    private val multiSourceWorks: MultiSourceWorkStore,
+    private val library: LibraryWorks,
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val prefs = context.getSharedPreferences("social_library", Context.MODE_PRIVATE)
+    private val prefs = stores.open("social_library")
     private val json = Json { ignoreUnknownKeys = true }
     private val syncMutex = Mutex()
     private val readMutex = Mutex()
@@ -98,9 +91,9 @@ class LibraryRoomService(
         _friendEntries.value = loadFriendCache(self)
         scope.launch {
             combine(
-                getLibraryAnime.subscribe().map { list -> list.map { it.anime }.distinctBy { it.id } },
-                getLibraryManga.subscribe().map { list -> list.map { it.manga }.distinctBy { it.id } },
-            ) { anime, manga -> anime.map(::entryOf) + manga.map(::entryOf) }
+                library.anime(),
+                library.manga(),
+            ) { anime, manga -> (anime + manga).map { it.toLibraryEntry() } }
                 .collect { entries ->
                     // The list is known at once; publishing to the room can take its time.
                     _own.value = entries.map { OwnLibraryEntry(it, it.workId in hiddenOf(self)) }
@@ -213,38 +206,6 @@ class LibraryRoomService(
             }
         }
     }
-
-    private fun entryOf(anime: Anime): LibraryEntry {
-        val workId = WorkId.localStable(anime.source, anime.url)
-        return LibraryEntry(
-            kind = WorkSourceRef.ANIME,
-            workId = workId.value,
-            ids = mapOf("local" to workId.remoteId),
-            title = anime.title,
-            coverUrl = anime.thumbnailUrl?.takeIf { it.startsWith("http") },
-            source = runCatching { WorkSourceRefs.forAnime(anime) }.getOrNull(),
-            catalogId = catalogIdOf(anime.url),
-            addedAt = anime.dateAdded,
-        )
-    }
-
-    private fun entryOf(manga: Manga): LibraryEntry {
-        val workId = WorkId.localStable(manga.source, manga.url)
-        return LibraryEntry(
-            kind = WorkSourceRef.MANGA,
-            workId = workId.value,
-            ids = mapOf("local" to workId.remoteId),
-            title = manga.title,
-            coverUrl = manga.thumbnailUrl?.takeIf { it.startsWith("http") },
-            source = runCatching { WorkSourceRefs.forManga(manga) }.getOrNull(),
-            catalogId = catalogIdOf(manga.url),
-            addedAt = manga.dateAdded,
-        )
-    }
-
-    /** A multi-source work keeps its catalogue entry (`anilist:123`) in its address. */
-    private fun catalogIdOf(url: String): String? =
-        runCatching { multiSourceWorks.get(url)?.id }.getOrNull()
 
     private fun hiddenOf(self: String): Set<String> = prefs.getStringSet(KEY_HIDDEN + self, emptySet()).orEmpty()
 
@@ -375,3 +336,18 @@ fun LibraryEntry.toMention() = WorkMention(
     source = source,
     catalogId = catalogId,
 )
+
+/** The entry a library work gets in the library room. */
+internal fun LibraryWork.toLibraryEntry(): LibraryEntry {
+    val workId = WorkId.localStable(sourceId, url)
+    return LibraryEntry(
+        kind = kind,
+        workId = workId.value,
+        ids = mapOf("local" to workId.remoteId),
+        title = title,
+        coverUrl = thumbnailUrl?.takeIf { it.startsWith("http") },
+        source = sourceRef,
+        catalogId = catalogId,
+        addedAt = dateAdded,
+    )
+}
