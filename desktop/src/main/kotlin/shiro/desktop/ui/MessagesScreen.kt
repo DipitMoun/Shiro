@@ -108,7 +108,7 @@ fun MessagesScreen(
             when {
                 list == null -> Hint("Chargement des salons")
                 list.isEmpty() -> Hint(
-                    "Aucun salon pour l'instant. Ajoute un ami : son salon apparaîtra ici dès qu'il accepte.",
+                    "Aucun salon pour l'instant. Ajoute un ami : son salon apparaîtra ici dès qu'il accepte.",
                 )
                 else -> LazyColumn(Modifier.fillMaxSize()) {
                     items(list, key = { it.roomId }) { conversation ->
@@ -197,8 +197,8 @@ private fun ConversationRow(
                     val sender = conversation.lastSenderMxid
                     when (sender) {
                         null -> body
-                        self -> "Toi : $body"
-                        else -> "${conversation.lastSenderName ?: names.of(sender)} : $body"
+                        self -> "Toi : $body"
+                        else -> "${conversation.lastSenderName ?: names.of(sender)} : $body"
                     }
                 } ?: "Pas encore de message"
                 Text(
@@ -349,7 +349,7 @@ private fun MessageLine(item: SocialTimelineItem, mine: Boolean, showSender: Boo
     val text = when (item) {
         is SocialTimelineItem.ReplyItem -> when {
             item.media != null && item.body.isBlank() -> "Image"
-            item.media != null -> "Image : ${item.body}"
+            item.media != null -> "Image : ${item.body}"
             else -> item.body
         }
         is SocialTimelineItem.MomentItem -> buildString {

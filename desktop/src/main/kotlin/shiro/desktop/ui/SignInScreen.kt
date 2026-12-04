@@ -102,7 +102,7 @@ fun SignInScreen(social: DesktopSocial, openBrowser: (String) -> Unit) {
             Text("Retrouve tes amis", fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(8.dp))
             Text(
-                "Connecte le même compte Matrix que sur ton téléphone : tes amis, vos salons et vos messages suivent.",
+                "Connecte le même compte Matrix que sur ton téléphone : tes amis, vos salons et vos messages suivent.",
                 fontSize = 14.sp,
                 lineHeight = 21.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
