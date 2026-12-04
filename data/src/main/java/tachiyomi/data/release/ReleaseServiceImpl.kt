@@ -34,16 +34,23 @@ class ReleaseServiceImpl(
         )
     }
 
-    private fun getDownloadLink(release: GithubRelease): String? {
-        val map = release.assets.associate { asset ->
-            BUILD_TYPES.find { "-$it" in asset.name } to asset.downloadLink
-        }
-
-        return map[Build.SUPPORTED_ABIS[0]] ?: map[null]
-    }
+    private fun getDownloadLink(release: GithubRelease): String? =
+        pickApkAsset(release.assets.map { it.name to it.downloadLink }, Build.SUPPORTED_ABIS[0])
 
     companion object {
         private val BUILD_TYPES = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+
+        /**
+         * Download link of the APK for [abi] among release assets (name to link), or of an APK
+         * without ABI in its name. Other files of the release (desktop installers, desktop.json,
+         * latest.json, patches) are never offered.
+         */
+        internal fun pickApkAsset(assets: List<Pair<String, String>>, abi: String): String? {
+            val byAbi = assets
+                .filter { (name, _) -> name.endsWith(".apk") }
+                .associate { (name, link) -> BUILD_TYPES.find { "-$it" in name } to link }
+            return byAbi[abi] ?: byAbi[null]
+        }
 
         /**
          * Regular expression that matches a mention to a valid GitHub username, like it's
