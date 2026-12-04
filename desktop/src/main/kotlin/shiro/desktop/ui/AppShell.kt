@@ -58,6 +58,7 @@ fun ShiroApp(
     openBrowser: (String) -> Unit,
 ) {
     val state by social.session.state.collectAsState()
+    val restoring by social.restoring.collectAsState()
     val invites by social.invites.invites.collectAsState()
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize()) {
@@ -79,10 +80,11 @@ fun ShiroApp(
                         }
                     }
                 }
-                is SocialSessionState.Authenticating -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                else -> if (restoring) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = ShiroPalette.Paper)
+                } else {
+                    SignInScreen(social, openBrowser)
                 }
-                else -> SignInScreen(social, openBrowser)
             }
         }
     }

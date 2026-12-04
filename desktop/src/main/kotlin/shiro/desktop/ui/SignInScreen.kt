@@ -25,7 +25,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,7 +49,7 @@ private sealed interface SignInPhase {
 /** Matrix sign-in: in the browser first, as on Android; a password form for other servers. */
 @Composable
 fun SignInScreen(social: DesktopSocial, openBrowser: (String) -> Unit) {
-    val scope = rememberCoroutineScope()
+    val scope = social.scope
     var homeserver by remember { mutableStateOf("https://matrix.org") }
     var userId by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }

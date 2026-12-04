@@ -189,10 +189,21 @@ class DesktopSocial(
      * start the live listeners. Before that, the first sync must be in, otherwise the rooms
      * look missing and the user's home room would be created a second time.
      */
+    private val _restoring = kotlinx.coroutines.flow.MutableStateFlow(true)
+
+    /** True while the saved session is read at launch: the window waits instead of showing the sign-in. */
+    val restoring: kotlinx.coroutines.flow.StateFlow<Boolean> = _restoring
+
+    /** Lives as long as the app: a sign-in started here is not cancelled when the screen changes. */
+    lateinit var scope: CoroutineScope
+        private set
+
     fun start(scope: CoroutineScope) {
+        this.scope = scope
         scope.launch {
             runCatching { MatrixSessionBootstrap.ensureRestored(session) }
                 .onFailure { logcat(LogPriority.WARN, it) { "session restore failed" } }
+            _restoring.value = false
         }
         scope.launch {
             var startedFor: String? = null
