@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.data.social.matrix.sync
 
+import uy.kohesive.injekt.api.get
 import android.content.Context
 import eu.kanade.tachiyomi.data.social.matrix.SocialRoomKey
 import eu.kanade.tachiyomi.data.social.matrix.media.SocialAvatarLoader
@@ -60,7 +61,7 @@ class SocialMessageNotifier(
         }
 
         // The level chosen for the room: everything, only the mentions of the user, or nothing.
-        when (eu.kanade.tachiyomi.data.social.home.RoomNotificationLevels.get(context, roomId)) {
+        when (eu.kanade.tachiyomi.data.social.home.RoomNotificationLevels.get(uy.kohesive.injekt.Injekt.get<shiro.platform.KeyValueStores>(), roomId)) {
             eu.kanade.tachiyomi.data.social.home.NotificationLevel.SILENT -> {
                 logcat(LogPriority.INFO) { "skip $eventId: room is silent" }
                 return false

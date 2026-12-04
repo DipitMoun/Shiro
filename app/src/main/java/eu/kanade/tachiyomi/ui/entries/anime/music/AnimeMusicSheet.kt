@@ -103,7 +103,7 @@ class AnimeMusicScreenModel(private val animeTitle: String) : StateScreenModel<A
         val failed: Boolean = false,
     )
 
-    private val client = AnimeThemesClient(Injekt.get())
+    private val client = AnimeThemesClient(uy.kohesive.injekt.Injekt.get<eu.kanade.tachiyomi.network.NetworkHelper>().client)
     private var started = false
     private var job: Job? = null
 

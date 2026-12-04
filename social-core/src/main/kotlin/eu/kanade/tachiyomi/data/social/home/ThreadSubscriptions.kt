@@ -1,15 +1,15 @@
 package eu.kanade.tachiyomi.data.social.home
 
-import android.content.Context
-import androidx.core.content.edit
+import shiro.platform.KeyValueStores
+
 
 /**
  * The work threads the user takes part in. A message in a thread of somebody else room notifies
  * only when the user wrote in that thread; in their own room, every thread does.
  */
-class ThreadSubscriptions(context: Context) {
+class ThreadSubscriptions(stores: KeyValueStores) {
 
-    private val prefs = context.getSharedPreferences("social_thread_subs", Context.MODE_PRIVATE)
+    private val prefs = stores.open("social_thread_subs")
 
     @Synchronized
     fun isSubscribed(roomId: String, rootEventId: String): Boolean =

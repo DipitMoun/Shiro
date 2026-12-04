@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.social
 
+import uy.kohesive.injekt.api.get
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -1155,12 +1156,12 @@ internal fun ChatImage(
     var viewing by remember { mutableStateOf(false) }
 
     val loaded by androidx.compose.runtime.produceState<Result<ByteArray>?>(
-        initialValue = media?.let { eu.kanade.tachiyomi.data.social.matrix.media.SocialMediaLoader.cached(it) }
+        initialValue = media?.let { uy.kohesive.injekt.Injekt.get<eu.kanade.tachiyomi.data.social.matrix.media.SocialMediaLoader>().cached(it) }
             ?.let { Result.success(it) },
         media?.cacheKey,
     ) {
         if (media != null && value == null) {
-            value = runCatching { eu.kanade.tachiyomi.data.social.matrix.media.SocialMediaLoader.load(media) }
+            value = runCatching { uy.kohesive.injekt.Injekt.get<eu.kanade.tachiyomi.data.social.matrix.media.SocialMediaLoader>().load(media) }
                 .onFailure { android.util.Log.w("ShiroChatImage", "download failed for ${media.cacheKey.take(80)}", it) }
         }
     }

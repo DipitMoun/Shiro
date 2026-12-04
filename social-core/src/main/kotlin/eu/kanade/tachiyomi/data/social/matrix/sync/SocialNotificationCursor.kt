@@ -1,7 +1,7 @@
 package eu.kanade.tachiyomi.data.social.matrix.sync
 
-import android.content.Context
-import androidx.core.content.edit
+import shiro.platform.KeyValueStores
+
 
 /**
  * Remembers, per room, the newest message already notified or read.
@@ -9,9 +9,9 @@ import androidx.core.content.edit
  * It survives process restarts, so messages received while the sync service was stopped
  * are notified when it comes back instead of being dropped, and nothing is notified twice.
  */
-class SocialNotificationCursor(context: Context) {
+class SocialNotificationCursor(stores: KeyValueStores) {
 
-    private val prefs = context.getSharedPreferences("social_notification_cursor", Context.MODE_PRIVATE)
+    private val prefs = stores.open("social_notification_cursor")
     private val recentEventIds = LinkedHashSet<String>()
 
     /** Messages older than the first run are history, not news. */

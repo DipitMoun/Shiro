@@ -1,8 +1,8 @@
 package eu.kanade.tachiyomi.data.social.story
 
-import eu.kanade.tachiyomi.network.GET
-import eu.kanade.tachiyomi.network.NetworkHelper
-import eu.kanade.tachiyomi.network.POST
+import eu.kanade.tachiyomi.data.social.net.GET
+import okhttp3.OkHttpClient
+import eu.kanade.tachiyomi.data.social.net.POST
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -68,8 +68,8 @@ object JikanThemeText {
  * the extract is lost but the card stays. Nothing is stored or re-hosted.
  */
 class ThemeResolver(
-    private val network: NetworkHelper,
-    private val animeThemes: AnimeThemesClient = AnimeThemesClient(network),
+    private val client: OkHttpClient,
+    private val animeThemes: AnimeThemesClient = AnimeThemesClient(client),
 ) {
 
     suspend fun resolve(ref: ThemeRef): ThemePlayback = coroutineScope {
@@ -107,7 +107,7 @@ class ThemeResolver(
             put("variables", buildJsonObject { put("id", anilistId) })
         }.toString().toRequestBody("application/json".toMediaType())
         runCatching {
-            network.client.newCall(POST("https://graphql.anilist.co", body = body)).execute().use { response ->
+            client.newCall(POST("https://graphql.anilist.co", body = body)).execute().use { response ->
                 if (!response.isSuccessful) return@use null
                 val media = (JSON.parseToJsonElement(response.body.string()) as? JsonObject)
                     ?.get("data") as? JsonObject
@@ -123,7 +123,7 @@ class ThemeResolver(
 
     private suspend fun jikanThemes(malId: Long): Pair<List<String>, List<String>>? = withContext(Dispatchers.IO) {
         runCatching {
-            network.client.newCall(GET("https://api.jikan.moe/v4/anime/$malId/themes")).execute().use { response ->
+            client.newCall(GET("https://api.jikan.moe/v4/anime/$malId/themes")).execute().use { response ->
                 if (!response.isSuccessful) return@use null
                 val data = (JSON.parseToJsonElement(response.body.string()) as? JsonObject)?.get("data") as? JsonObject
                     ?: return@use null

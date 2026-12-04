@@ -156,7 +156,7 @@ private fun LibraryStep(onPick: (WorkChoice) -> Unit) {
         }
         value = CatalogState.Loading
         delay(SEARCH_DEBOUNCE_MS)
-        val result = AnimeThemesClient(Injekt.get()).searchAnime(text)
+        val result = AnimeThemesClient(uy.kohesive.injekt.Injekt.get<eu.kanade.tachiyomi.network.NetworkHelper>().client).searchAnime(text)
         value = if (result == null) CatalogState.Failed else CatalogState.Ready(result)
     }
     val shown = remember(library) { library.sortedBy { it.title } }
@@ -291,7 +291,7 @@ private fun ThemesStep(work: WorkChoice, onBack: () -> Unit, onPick: (Long, Them
             val id = work.anilistId
                 ?: work.anime?.let { runCatching { AnimeUpcomingLoader().aniListIdFor(it) }.getOrNull()?.toLong() }
                 ?: return@withContext ThemesState.Message("Cette œuvre n'est pas reliée à AniList, ses thèmes sont introuvables.")
-            val themes = AnimeThemesClient(Injekt.get()).themesFor(id.toLong())
+            val themes = AnimeThemesClient(uy.kohesive.injekt.Injekt.get<eu.kanade.tachiyomi.network.NetworkHelper>().client).themesFor(id.toLong())
             when {
                 themes == null -> ThemesState.Message("AnimeThemes ne répond pas pour le moment. Réessaie plus tard.")
                 themes.isEmpty() -> ThemesState.Message("Aucun thème trouvé pour cette œuvre.")
@@ -364,7 +364,7 @@ private fun StartStep(title: String, theme: ThemeOption, anilistId: Long, onBack
     val seconds = start.toInt()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val resolver = remember { ThemeResolver(Injekt.get()) }
+    val resolver = remember { ThemeResolver(uy.kohesive.injekt.Injekt.get<eu.kanade.tachiyomi.network.NetworkHelper>().client) }
     val player = remember { MediaEngine.newPlayer(context, video = false) }
     var playing by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }

@@ -331,8 +331,11 @@ class AppModule(val app: Application) : InjektModule {
         // P2-10b - Social Matrix layer
         addSingletonFactory { MatrixStoreKeyProvider(app) }
         addSingletonFactory { RustMatrixClientFactory(app, get()) }
-        val matrixCredentialStore = PersistentSessionCredentialStore(app)
+        val matrixCredentialStore = PersistentSessionCredentialStore(get<AppDirectories>())
         addSingletonFactory { RustSessionDelegate(get(), matrixCredentialStore) }
+        addSingletonFactory {
+            eu.kanade.tachiyomi.data.social.matrix.media.SocialMediaLoader(get<MatrixSessionManager>(), get<AppDirectories>())
+        }
         addSingletonFactory<MatrixSessionManager> {
             RustMatrixSessionManager(
                 delegate = get<RustSessionDelegate>(),
@@ -343,7 +346,7 @@ class AppModule(val app: Application) : InjektModule {
                 ),
             )
         }
-        addSingletonFactory<RoomBindingStore> { PersistentRoomBindingStore(app) }
+        addSingletonFactory<RoomBindingStore> { PersistentRoomBindingStore(get<AppDirectories>()) }
         addSingletonFactory<SocialThreadCatalog> {
             val delegate = get<RustSessionDelegate>()
             HomeSocialThreadCatalog(
@@ -352,9 +355,9 @@ class AppModule(val app: Application) : InjektModule {
                 clientProvider = { delegate.clientOrNull() },
             )
         }
-        addSingletonFactory { eu.kanade.tachiyomi.data.social.home.ThreadSubscriptions(app) }
+        addSingletonFactory { eu.kanade.tachiyomi.data.social.home.ThreadSubscriptions(get<KeyValueStores>()) }
         addSingletonFactory<SocialFriendStore> {
-            PersistentSocialFriendStore(app)
+            PersistentSocialFriendStore(get<AppDirectories>())
         }
         addSingletonFactory<SocialFriendInviteAccepter> {
             val delegate = get<RustSessionDelegate>()
@@ -389,7 +392,7 @@ class AppModule(val app: Application) : InjektModule {
         }
         addSingletonFactory {
             HomeRoomService(
-                context = app,
+                stores = get<KeyValueStores>(),
                 session = get<MatrixSessionManager>(),
                 transport = get<MatrixRoomTransport>(),
                 friends = get<SocialFriendStore>(),
@@ -426,9 +429,9 @@ class AppModule(val app: Application) : InjektModule {
             )
         }
         addSingletonFactory {
-            eu.kanade.tachiyomi.data.social.matrix.room.RoomSourceReader(matrixCredentialStore, get())
+            eu.kanade.tachiyomi.data.social.matrix.room.RoomSourceReader(matrixCredentialStore, get<NetworkHelper>().client)
         }
-        addSingletonFactory { SocialNotificationCursor(app) }
+        addSingletonFactory { SocialNotificationCursor(get<KeyValueStores>()) }
         addSingletonFactory { SocialOwnProfile(get<MatrixSessionManager>(), get<SocialAvatarLoader>()) }
         addSingletonFactory { SocialFriendRemover(get<MatrixSessionManager>(), get<SocialFriendStore>()) }
         addSingletonFactory {
@@ -454,19 +457,20 @@ class AppModule(val app: Application) : InjektModule {
         }
         addSingletonFactory {
             eu.kanade.tachiyomi.data.social.story.SocialStoryService(
-                context = app,
+                stores = get<KeyValueStores>(),
                 session = get<MatrixSessionManager>(),
                 transport = get<MatrixRoomTransport>(),
                 friends = get<SocialFriendStore>(),
                 dispatcher = get<SocialCommandDispatcher>(),
+                mediaLoader = get(),
             )
         }
         addSingletonFactory {
             eu.kanade.tachiyomi.data.social.status.SocialStatusService(
-                context = app,
+                stores = get<KeyValueStores>(),
                 session = get<MatrixSessionManager>(),
                 credentials = matrixCredentialStore,
-                network = get(),
+                client = get<NetworkHelper>().client,
                 stories = get<eu.kanade.tachiyomi.data.social.story.SocialStoryService>(),
                 friends = get<SocialFriendStore>(),
             )

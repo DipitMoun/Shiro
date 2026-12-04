@@ -1,6 +1,6 @@
 package eu.kanade.tachiyomi.data.social.matrix.session
 
-import android.content.Context
+import shiro.platform.AppDirectories
 import eu.kanade.tachiyomi.data.social.matrix.SocialError
 import eu.kanade.tachiyomi.data.social.matrix.SocialResult
 import java.io.File
@@ -12,18 +12,18 @@ import kotlinx.serialization.json.Json
  *
  * TODO(P2-11): replace with EncryptedSharedPreferences before release.
  */
-class PersistentSessionCredentialStore(context: Context) : SessionCredentialStore {
+class PersistentSessionCredentialStore(dirs: AppDirectories) : SessionCredentialStore {
 
-    private val file = sessionFile(context).apply {
+    private val file = sessionFile(dirs).apply {
         parentFile?.mkdirs()
     }
 
     companion object {
-        private fun sessionFile(context: Context) = File(context.filesDir, "social/matrix/session.json")
+        private fun sessionFile(dirs: AppDirectories) = File(dirs.dataDir, "social/matrix/session.json")
 
         /** Cheap check usable outside DI, e.g. from a boot receiver. */
-        fun hasPersistedSession(context: Context): Boolean =
-            sessionFile(context).let { it.isFile && it.length() > 0L }
+        fun hasPersistedSession(dirs: AppDirectories): Boolean =
+            sessionFile(dirs).let { it.isFile && it.length() > 0L }
     }
     private val json = Json { ignoreUnknownKeys = true }
 

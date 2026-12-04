@@ -1,6 +1,6 @@
 package eu.kanade.tachiyomi.data.social.matrix.room
 
-import android.content.Context
+import shiro.platform.AppDirectories
 import eu.kanade.tachiyomi.data.social.matrix.SocialResult
 import eu.kanade.tachiyomi.data.social.matrix.SocialRoomKey
 import eu.kanade.tachiyomi.data.social.matrix.SocialThreadKey
@@ -8,9 +8,9 @@ import java.io.File
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-class PersistentRoomBindingStore(context: Context) : RoomBindingStore {
+class PersistentRoomBindingStore(dirs: AppDirectories) : RoomBindingStore {
 
-    private val file = File(context.filesDir, "social/matrix/rooms.json").apply {
+    private val file = File(dirs.dataDir, "social/matrix/rooms.json").apply {
         parentFile?.mkdirs()
     }
     private val json = Json { ignoreUnknownKeys = true }

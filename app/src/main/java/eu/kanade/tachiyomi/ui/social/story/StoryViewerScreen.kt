@@ -507,7 +507,7 @@ internal fun StoryMusic(
     lift: androidx.compose.ui.unit.Dp = 0.dp,
     onDuration: (Int) -> Unit = {},
 ) {
-    val resolver = remember { ThemeResolver(Injekt.get()) }
+    val resolver = remember { ThemeResolver(uy.kohesive.injekt.Injekt.get<eu.kanade.tachiyomi.network.NetworkHelper>().client) }
     val theme = content.theme
     val playback by produceState<ThemePlayback?>(null, theme) { value = runCatching { resolver.resolve(theme) }.getOrNull() }
     var videoFailed by remember(theme) { mutableStateOf(false) }

@@ -1,7 +1,7 @@
 package eu.kanade.tachiyomi.data.social.friends
 
-import android.content.Context
-import android.net.Uri
+import eu.kanade.tachiyomi.data.social.util.UriCodec
+import shiro.platform.AppDirectories
 import eu.kanade.tachiyomi.data.social.audience.SocialFriend
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,16 +34,16 @@ interface SocialFriendStore {
     }
 }
 
-class PersistentSocialFriendStore(context: Context) : SocialFriendStore {
+class PersistentSocialFriendStore(dirs: AppDirectories) : SocialFriendStore {
 
-    private val file = File(context.filesDir, "social/friends.json").apply {
+    private val file = File(dirs.dataDir, "social/friends.json").apply {
         parentFile?.mkdirs()
     }
     private val json = Json { ignoreUnknownKeys = true }
     private val _friends = MutableStateFlow(load())
     override val friends: StateFlow<List<SocialFriendRecord>> = _friends.asStateFlow()
 
-    private val rejectedFile = File(context.filesDir, "social/rejected_mxids.json").apply {
+    private val rejectedFile = File(dirs.dataDir, "social/rejected_mxids.json").apply {
         parentFile?.mkdirs()
     }
     private val _rejectedMxids = MutableStateFlow(loadRejected())
@@ -144,26 +144,30 @@ object SocialProfileLink {
 
     fun isValidMxid(raw: String): Boolean = MXID.matches(raw.trim())
 
-    fun encode(mxid: String, displayName: String? = null): String {
-        val builder = Uri.Builder()
-            .scheme(SCHEME)
-            .authority(HOST)
-            .path(PATH)
-            .appendQueryParameter("mxid", mxid.trim())
-        displayName?.takeIf { it.isNotBlank() }?.let {
-            builder.appendQueryParameter("name", it)
-        }
-        return builder.build().toString()
+    fun encode(mxid: String, displayName: String? = null): String = buildString {
+        append(SCHEME).append("://").append(HOST).append(PATH)
+        append("?mxid=").append(UriCodec.encode(mxid.trim()))
+        displayName?.takeIf { it.isNotBlank() }?.let { append("&name=").append(UriCodec.encode(it)) }
     }
 
     fun decode(raw: String): SocialFriendRecord? {
-        val uri = runCatching { Uri.parse(raw.trim()) }.getOrNull() ?: return null
-        if (uri.scheme != SCHEME || uri.authority != HOST || uri.path != PATH) return null
-        val mxid = uri.getQueryParameter("mxid")?.trim() ?: return null
+        val link = raw.trim().substringBefore('#')
+        val scheme = link.substringBefore("://", missingDelimiterValue = "")
+        if (scheme != SCHEME) return null
+        val rest = link.substringAfter("://")
+        val rawAuthority = rest.takeWhile { it != '/' && it != '?' }
+        val authority = UriCodec.decode(rawAuthority)
+        val path = UriCodec.decode(rest.drop(rawAuthority.length).substringBefore('?'))
+        if (authority != HOST || path != PATH) return null
+        val query = rest.substringAfter('?', missingDelimiterValue = "")
+        fun parameter(name: String): String? = query.split('&')
+            .firstOrNull { it.substringBefore('=') == name }
+            ?.let { UriCodec.decode(it.substringAfter('=', missingDelimiterValue = ""), plusAsSpace = true) }
+        val mxid = parameter("mxid")?.trim() ?: return null
         if (!isValidMxid(mxid)) return null
         return SocialFriendRecord(
             mxid = mxid,
-            displayName = uri.getQueryParameter("name")?.takeIf { it.isNotBlank() },
+            displayName = parameter("name")?.takeIf { it.isNotBlank() },
         )
     }
 }

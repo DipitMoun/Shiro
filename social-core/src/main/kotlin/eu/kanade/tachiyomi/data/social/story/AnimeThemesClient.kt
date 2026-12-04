@@ -1,7 +1,7 @@
 package eu.kanade.tachiyomi.data.social.story
 
-import eu.kanade.tachiyomi.network.NetworkHelper
-import eu.kanade.tachiyomi.network.POST
+import okhttp3.OkHttpClient
+import eu.kanade.tachiyomi.data.social.net.POST
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -245,7 +245,7 @@ object AnimeThemesGraphQl {
  * again for the stream when a story is played: nothing of it is downloaded, stored or re-hosted.
  * Any failure ends in null (the viewer then falls back to other sources for the card).
  */
-class AnimeThemesClient(private val network: NetworkHelper) {
+class AnimeThemesClient(private val client: OkHttpClient) {
 
     /** Openings and endings of an anime, found through its AniList id. Null when the lookup fails. */
     suspend fun themesFor(anilistId: Long): List<ThemeOption>? =
@@ -268,7 +268,7 @@ class AnimeThemesClient(private val network: NetworkHelper) {
                 Headers.Builder().add("Accept", "application/json").build(),
                 body.toRequestBody("application/json".toMediaType()),
             )
-            network.client.newCall(request).execute().use { response ->
+            client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@use null
                 AnimeThemesGraphQl.parseBundle(response.body.string())
             }
@@ -287,7 +287,7 @@ class AnimeThemesClient(private val network: NetworkHelper) {
                 Headers.Builder().add("Accept", "application/json").build(),
                 body.toRequestBody("application/json".toMediaType()),
             )
-            network.client.newCall(request).execute().use { response ->
+            client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@use null
                 AnimeThemesGraphQl.parseSearch(response.body.string())
             }
@@ -302,7 +302,7 @@ class AnimeThemesClient(private val network: NetworkHelper) {
                 Headers.Builder().add("Accept", "application/json").build(),
                 body.toRequestBody("application/json".toMediaType()),
             )
-            network.client.newCall(request).execute().use { response ->
+            client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@use null
                 AnimeThemesGraphQl.parse(response.body.string())
             }

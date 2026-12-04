@@ -3,8 +3,8 @@ package eu.kanade.tachiyomi.data.social.matrix.room
 import eu.kanade.tachiyomi.data.social.WorkSourceRef
 import eu.kanade.tachiyomi.data.social.matrix.SocialResult
 import eu.kanade.tachiyomi.data.social.matrix.session.SessionCredentialStore
-import eu.kanade.tachiyomi.network.GET
-import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.data.social.net.GET
+import okhttp3.OkHttpClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -20,7 +20,7 @@ import java.net.URLEncoder
  */
 class RoomSourceReader(
     private val credentials: SessionCredentialStore,
-    private val network: NetworkHelper,
+    private val client: OkHttpClient,
 ) {
 
     suspend fun read(roomId: String): WorkSourceRef? = withContext(Dispatchers.IO) {
@@ -29,7 +29,7 @@ class RoomSourceReader(
             val url = session.homeserverUrl.trimEnd('/') +
                 "/_matrix/client/v3/rooms/" + URLEncoder.encode(roomId, "UTF-8") + "/state/org.shiro.room"
             val headers = Headers.Builder().add("Authorization", "Bearer " + session.accessToken).build()
-            network.client.newCall(GET(url, headers)).execute().use { response ->
+            client.newCall(GET(url, headers)).execute().use { response ->
                 if (!response.isSuccessful) return@use null
                 val body = Json.parseToJsonElement(response.body.string()).jsonObject
                 WorkSourceRef.decode(body["source"]?.toString())

@@ -8,9 +8,9 @@ import eu.kanade.tachiyomi.data.social.matrix.SocialResult
 import eu.kanade.tachiyomi.data.social.matrix.SocialRoomKey
 import eu.kanade.tachiyomi.data.social.matrix.SocialSessionState
 import kotlinx.coroutines.CancellationException
-import logcat.LogPriority
+import shiro.platform.LogPriority
 import org.matrix.rustcomponents.sdk.Membership
-import tachiyomi.core.common.util.system.logcat
+import shiro.platform.logcat
 
 /**
  * Ends a friendship on both sides of Matrix, not only in the local list.

@@ -79,7 +79,7 @@ class SocialBootReceiver : BroadcastReceiver() {
             -> Unit
             else -> return
         }
-        if (!PersistentSessionCredentialStore.hasPersistedSession(context)) return
+        if (!PersistentSessionCredentialStore.hasPersistedSession(eu.kanade.tachiyomi.platform.AndroidAppDirectories(context))) return
         runCatching { MatrixSyncService.start(context) }
             .onFailure { logcat(LogPriority.WARN, it) { "social sync start at boot failed" } }
     }

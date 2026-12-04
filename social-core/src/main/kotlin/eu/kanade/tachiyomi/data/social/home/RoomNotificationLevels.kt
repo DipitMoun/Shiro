@@ -1,7 +1,7 @@
 package eu.kanade.tachiyomi.data.social.home
 
-import android.content.Context
-import androidx.core.content.edit
+import shiro.platform.KeyValueStores
+
 
 /** How much a room may disturb: everything, only what mentions the user, or nothing. */
 enum class NotificationLevel(val wire: String) {
@@ -24,13 +24,13 @@ object RoomNotificationLevels {
 
     private const val PREFS = "social_room_notifications"
 
-    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs(stores: KeyValueStores) = stores.open(PREFS)
 
-    fun get(context: Context, roomId: String): NotificationLevel =
-        NotificationLevel.fromWire(prefs(context).getString(roomId, null))
+    fun get(stores: KeyValueStores, roomId: String): NotificationLevel =
+        NotificationLevel.fromWire(prefs(stores).getString(roomId, null))
 
-    fun set(context: Context, roomId: String, level: NotificationLevel) {
-        prefs(context).edit {
+    fun set(stores: KeyValueStores, roomId: String, level: NotificationLevel) {
+        prefs(stores).edit {
             if (level == NotificationLevel.ALL) remove(roomId) else putString(roomId, level.wire)
         }
     }

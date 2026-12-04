@@ -382,7 +382,7 @@ private fun ConversationRow(conversation: SocialConversation, onClick: () -> Uni
 private fun ConversationMenu(conversation: SocialConversation, onDismiss: () -> Unit, onReadAll: () -> Unit) {
     val context = LocalContext.current
     var level by remember(conversation.roomId) {
-        mutableStateOf(RoomNotificationLevels.get(context, conversation.roomId))
+        mutableStateOf(RoomNotificationLevels.get(uy.kohesive.injekt.Injekt.get<shiro.platform.KeyValueStores>(), conversation.roomId))
     }
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
@@ -409,14 +409,14 @@ private fun ConversationMenu(conversation: SocialConversation, onDismiss: () -> 
                         .fillMaxWidth()
                         .clickable {
                             level = value
-                            RoomNotificationLevels.set(context, conversation.roomId, value)
+                            RoomNotificationLevels.set(uy.kohesive.injekt.Injekt.get<shiro.platform.KeyValueStores>(), conversation.roomId, value)
                         }
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     androidx.compose.material3.RadioButton(selected = level == value, onClick = {
                         level = value
-                        RoomNotificationLevels.set(context, conversation.roomId, value)
+                        RoomNotificationLevels.set(uy.kohesive.injekt.Injekt.get<shiro.platform.KeyValueStores>(), conversation.roomId, value)
                     })
                     Column(Modifier.padding(start = 6.dp)) {
                         Text(title, style = MaterialTheme.typography.bodyLarge)

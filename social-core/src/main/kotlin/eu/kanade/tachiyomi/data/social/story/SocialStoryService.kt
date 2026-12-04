@@ -1,7 +1,6 @@
 package eu.kanade.tachiyomi.data.social.story
 
-import android.content.Context
-import androidx.core.content.edit
+import shiro.platform.KeyValueStores
 import eu.kanade.tachiyomi.data.social.friends.SocialFriendStore
 import eu.kanade.tachiyomi.data.social.matrix.MatrixSessionManager
 import eu.kanade.tachiyomi.data.social.matrix.SocialCommand
@@ -28,7 +27,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import logcat.LogPriority
+import shiro.platform.LogPriority
 import org.matrix.rustcomponents.sdk.Client
 import org.matrix.rustcomponents.sdk.DateDividerMode
 import org.matrix.rustcomponents.sdk.EventOrTransactionId
@@ -48,7 +47,7 @@ import org.matrix.rustcomponents.sdk.TimelineListener
 import org.matrix.rustcomponents.sdk.UploadParameters
 import org.matrix.rustcomponents.sdk.UploadSource
 import org.matrix.rustcomponents.sdk.VideoInfo
-import tachiyomi.core.common.util.system.logcat
+import shiro.platform.logcat
 import uniffi.matrix_sdk_ui.TimelineReadReceiptTracking
 import java.time.Duration
 import java.util.Collections
@@ -94,15 +93,16 @@ object StoryRoomCodec {
  * server, and the app never says it does.
  */
 class SocialStoryService(
-    private val context: Context,
+    stores: KeyValueStores,
     private val session: MatrixSessionManager,
     private val transport: MatrixRoomTransport,
     private val friends: SocialFriendStore,
     private val dispatcher: SocialCommandDispatcher,
+    private val mediaLoader: SocialMediaLoader,
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val prefs = context.getSharedPreferences("social_story", Context.MODE_PRIVATE)
+    private val prefs = stores.open("social_story")
     private val roomMutex = Mutex()
 
     private val items = MutableStateFlow<List<StoryItem>>(emptyList())
@@ -203,7 +203,7 @@ class SocialStoryService(
     suspend fun loadMedia(item: StoryItem): ByteArray? {
         val media = item.content as? StoryContent.Media ?: return null
         val source = media.source as? org.matrix.rustcomponents.sdk.MediaSource ?: return null
-        return runCatching { SocialMediaLoader.loadSource(item.eventId, source) }
+        return runCatching { mediaLoader.loadSource(item.eventId, source) }
             .onFailure { logcat(LogPriority.WARN, it) { "story media failed: ${item.eventId}" } }
             .getOrNull()
     }
@@ -387,7 +387,7 @@ class SocialStoryService(
 
     private fun loadSeen(self: String): Map<String, Long> {
         val prefix = "seen_${self}_"
-        return prefs.all.filterKeys { it.startsWith(prefix) }
+        return prefs.all().filterKeys { it.startsWith(prefix) }
             .mapNotNull { (key, value) -> (value as? Long)?.let { key.removePrefix(prefix) to it } }
             .toMap()
     }

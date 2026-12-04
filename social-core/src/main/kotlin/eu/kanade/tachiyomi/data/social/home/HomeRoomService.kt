@@ -1,7 +1,6 @@
 package eu.kanade.tachiyomi.data.social.home
 
-import android.content.Context
-import androidx.core.content.edit
+import shiro.platform.KeyValueStores
 import eu.kanade.tachiyomi.data.social.friends.SocialFriendStore
 import eu.kanade.tachiyomi.data.social.matrix.MatrixSessionManager
 import eu.kanade.tachiyomi.data.social.matrix.SocialResult
@@ -20,11 +19,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import logcat.LogPriority
+import shiro.platform.LogPriority
 import org.matrix.rustcomponents.sdk.Client
 import org.matrix.rustcomponents.sdk.Membership
 import org.matrix.rustcomponents.sdk.MembershipState
-import tachiyomi.core.common.util.system.logcat
+import shiro.platform.logcat
 
 /**
  * The home room and the library room of the user, and the ones of their friends.
@@ -34,7 +33,7 @@ import tachiyomi.core.common.util.system.logcat
  * is joined by the invite accepter like every other room of a friend.
  */
 class HomeRoomService(
-    context: Context,
+    stores: KeyValueStores,
     private val session: MatrixSessionManager,
     private val transport: MatrixRoomTransport,
     private val friends: SocialFriendStore,
@@ -42,7 +41,7 @@ class HomeRoomService(
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val prefs = context.getSharedPreferences("social_home", Context.MODE_PRIVATE)
+    private val prefs = stores.open("social_home")
     private val mutex = Mutex()
 
     private val _homes = MutableStateFlow<Map<String, String>>(emptyMap())

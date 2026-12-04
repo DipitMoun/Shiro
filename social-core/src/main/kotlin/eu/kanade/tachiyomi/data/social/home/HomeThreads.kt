@@ -33,10 +33,10 @@ import uniffi.matrix_sdk_ui.TimelineReadReceiptTracking
 import java.util.Collections
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import logcat.LogPriority
+import shiro.platform.LogPriority
 import org.matrix.rustcomponents.sdk.MsgLikeKind
 import org.matrix.rustcomponents.sdk.TimelineItemContent
-import tachiyomi.core.common.util.system.logcat
+import shiro.platform.logcat
 import java.util.concurrent.ConcurrentHashMap
 
 /** The thread of one work in somebody's home room. */

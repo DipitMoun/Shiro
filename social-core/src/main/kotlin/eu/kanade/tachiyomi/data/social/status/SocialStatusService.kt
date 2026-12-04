@@ -1,16 +1,15 @@
 package eu.kanade.tachiyomi.data.social.status
 
-import android.content.Context
-import androidx.core.content.edit
+import shiro.platform.KeyValueStores
 import eu.kanade.tachiyomi.data.social.friends.SocialFriendStore
 import eu.kanade.tachiyomi.data.social.matrix.MatrixSessionManager
 import eu.kanade.tachiyomi.data.social.matrix.SocialResult
 import eu.kanade.tachiyomi.data.social.matrix.SocialSessionState
 import eu.kanade.tachiyomi.data.social.matrix.session.SessionCredentialStore
 import eu.kanade.tachiyomi.data.social.story.SocialStoryService
-import eu.kanade.tachiyomi.network.GET
-import eu.kanade.tachiyomi.network.NetworkHelper
-import eu.kanade.tachiyomi.network.PUT
+import eu.kanade.tachiyomi.data.social.net.GET
+import okhttp3.OkHttpClient
+import eu.kanade.tachiyomi.data.social.net.PUT
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -28,11 +27,11 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
-import logcat.LogPriority
+import shiro.platform.LogPriority
 import okhttp3.Headers
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
-import tachiyomi.core.common.util.system.logcat
+import shiro.platform.logcat
 import java.net.URLEncoder
 
 /** Short text under the avatar. It lasts a day, like a story. */
@@ -62,16 +61,16 @@ object StatusRules {
  * talks to the homeserver directly with the session of the connected account.
  */
 class SocialStatusService(
-    context: Context,
+    stores: KeyValueStores,
     private val session: MatrixSessionManager,
     private val credentials: SessionCredentialStore,
-    private val network: NetworkHelper,
+    private val client: OkHttpClient,
     private val stories: SocialStoryService,
     private val friends: SocialFriendStore,
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val prefs = context.getSharedPreferences("social_status", Context.MODE_PRIVATE)
+    private val prefs = stores.open("social_status")
     private val json = "application/json".toMediaType()
 
     private val _statuses = MutableStateFlow<Map<String, String>>(emptyMap())
@@ -135,7 +134,7 @@ class SocialStatusService(
     private suspend fun readStatus(roomId: String, now: Long): Read = withContext(Dispatchers.IO) {
         runCatching {
             val request = request("/rooms/" + enc(roomId) + "/state/org.shiro.status") ?: return@runCatching Read.Failed
-            network.client.newCall(request.first).execute().use { response ->
+            client.newCall(request.first).execute().use { response ->
                 when {
                     response.code == 404 -> Read.Empty
                     !response.isSuccessful -> Read.Failed
@@ -151,7 +150,7 @@ class SocialStatusService(
     private suspend fun put(path: String, body: String): Boolean = withContext(Dispatchers.IO) {
         runCatching {
             val (headers, base) = headersAndBase() ?: return@runCatching false
-            network.client.newCall(PUT(base + path, headers, body.toRequestBody(json))).execute().use { it.isSuccessful }
+            client.newCall(PUT(base + path, headers, body.toRequestBody(json))).execute().use { it.isSuccessful }
         }.getOrElse {
             logcat(LogPriority.WARN, it) { "status write failed" }
             false

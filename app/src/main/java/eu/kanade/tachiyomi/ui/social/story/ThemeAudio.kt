@@ -31,7 +31,7 @@ internal class ThemeSound(val playback: ThemePlayback?, val failed: Boolean, val
 @Composable
 internal fun rememberThemeSound(theme: ThemeRef?, paused: Boolean, enabled: Boolean = true): ThemeSound {
     val context = LocalContext.current
-    val resolver = remember { ThemeResolver(Injekt.get()) }
+    val resolver = remember { ThemeResolver(uy.kohesive.injekt.Injekt.get<eu.kanade.tachiyomi.network.NetworkHelper>().client) }
     val playback by produceState<ThemePlayback?>(null, theme) {
         value = theme?.let { runCatching { resolver.resolve(it) }.getOrNull() }
     }
