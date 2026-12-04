@@ -1,75 +1,110 @@
 <div align="center">
 
-<a href="https://aniyomi.org">
-    <img src="./.github/assets/logo.png" alt="Aniyomi logo" title="Aniyomi logo" width="80"/>
-</a>
+<img src="./.github/assets/shiro-logo.svg" alt="Shiro logo" width="96"/>
 
-# Aniyomi [App](#)
+# Shiro
 
-### Full-featured player and reader, based on ~~Tachiyomi~~ Mihon.
-Discover and watch anime, cartoons, series, and more – easier than ever on your Android device.
+**Anime, manga and the files piling up in your Telegram channels, in one Android app.<br/>With your friends around to talk about them, without spoiling anything.**
 
-[![Discord server](https://img.shields.io/discord/841701076242530374.svg?label=&labelColor=6A7EC2&color=7389D8&logo=discord&logoColor=FFFFFF)](https://discord.gg/F32UjdJZrR)
-[![GitHub downloads](https://img.shields.io/github/downloads/aniyomiorg/aniyomi/total?label=downloads&labelColor=27303D&color=0D1117&logo=github&logoColor=FFFFFF&style=flat)](https://github.com/aniyomiorg/aniyomi/releases)
+[![Latest release](https://img.shields.io/github/v/release/DipitMoun/Shiro?label=release&labelColor=0B0E12&color=F0F4F8&style=flat-square)](https://github.com/DipitMoun/Shiro/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/DipitMoun/Shiro/total?label=downloads&labelColor=0B0E12&color=98A4B3&style=flat-square)](https://github.com/DipitMoun/Shiro/releases)
+[![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-F0F4F8?labelColor=0B0E12&style=flat-square&logo=android&logoColor=F0F4F8)](#install)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-B3261E?labelColor=0B0E12&style=flat-square)](./LICENSE)
 
-[![CI](https://img.shields.io/github/actions/workflow/status/aniyomiorg/aniyomi/build_push.yml?labelColor=27303D)](https://github.com/aniyomiorg/aniyomi/actions/workflows/build_push.yml)
-[![License: Apache-2.0](https://img.shields.io/github/license/aniyomiorg/aniyomi?labelColor=27303D&color=818cf8)](/LICENSE)
-[![Translation status](https://img.shields.io/weblate/progress/aniyomi?labelColor=27303D&color=946300)](https://hosted.weblate.org/engage/aniyomi/)
+<img src="./.github/assets/opening.gif" alt="Shiro opening animation: manga pages, the character 白 brushed in ink, then the logo" width="280"/>
 
-## Download
-
-[![Aniyomi Stable](https://img.shields.io/github/release/aniyomiorg/aniyomi.svg?maxAge=3600&label=Stable&labelColor=06599d&color=043b69)](https://github.com/aniyomiorg/aniyomi/releases)
-[![Aniyomi Preview](https://img.shields.io/github/v/release/aniyomiorg/aniyomi-preview.svg?maxAge=3600&label=Beta&labelColor=2c2c47&color=1c1c39)](https://github.com/aniyomiorg/aniyomi-preview/releases)
-
-*Requires Android 8.0 or higher.*
-
-## Features
-
-<div align="left">
-
-* Local reading and watching of content.
-* A configurable reader with multiple viewers, reading directions and other settings.
-* A configurable player built on mpv-android with multiple options and settings.
-* Tracker support: [MyAnimeList](https://myanimelist.net/), [AniList](https://anilist.co/), [Kitsu](https://kitsu.app/), [MangaUpdates](https://mangaupdates.com), [Shikimori](https://shikimori.one), [Simkl](https://simkl.com/), and [Bangumi](https://bgm.tv/) support.
-* Categories to organize your library.
-* Light and dark themes.
-* Schedule updating your library for new chapters/episodes.
-* Create backups locally to read/watch offline or to your desired cloud service.
-* Plus much more...
+[**Download the latest APK**](https://github.com/DipitMoun/Shiro/releases/latest) · [Privacy](./PRIVACY.md) · [Report a bug](https://github.com/DipitMoun/Shiro/issues)
 
 </div>
 
+---
+
+Shiro (白, "white") is a fork of [Aniyomi](https://github.com/aniyomiorg/aniyomi), itself built on [Mihon](https://github.com/mihonapp/mihon). It keeps everything that makes them good, the mpv-based player, the reader, extensions and trackers, and adds what was missing for the way people actually watch and read today: Telegram channels full of episodes and scans, and friends to share it with.
+
+## Features
+
+### Watch and read
+
+- A player built on mpv-android and a reader with paged, long-strip and webtoon modes, both inherited from Aniyomi.
+- Extensions you add yourself, from the repositories you choose. Shiro ships with none.
+- Library with nested collections, downloads, backups, and progress sync with AniList, MyAnimeList, Kitsu, MangaUpdates, Shikimori, Simkl and Bangumi.
+
+### Your Telegram channels, sorted
+
+- Sign in with your own Telegram account and pick the channels you already follow.
+- Shiro reads each channel from its first message to its last, in the order things were posted, so a bare `Chapter 12.cbz` lands in the series announced just before it.
+- Every series gets a proper page: cover, synopsis and numbered episodes or chapters, matched with AniList and MangaDex. You can merge, split or rename anything it gets wrong.
+- New files show up once a day, or whenever you ask.
+
+### Friends, threads and moments
+
+- A social tab built on [Matrix](https://matrix.org): add friends, see what they are watching and reading.
+- Every series has its own thread. Share a moment, an episode and a timestamp or a chapter and a page, straight from the player or the reader without leaving it.
+- Moments from episodes you have not seen yet stay hidden until you get there.
+- Private chats are end-to-end encrypted.
+- 24-hour stories: an image or a clip, with the anime opening of your choice playing behind it.
+
+### Openings, endings and their lyrics
+
+- Every opening and ending of a series, from [AnimeThemes](https://animethemes.moe), in a full-screen player.
+- Lyrics from [LRCLIB](https://lrclib.net): the line being sung lights up, tap a line to jump to it.
+- The full opening video, one tap away.
+
+### Light updates
+
+- Shiro checks this repository's releases and updates itself. Most updates download a patch of about 12 MB instead of the full 80 MB APK.
+
+## Install
+
+1. Download the APK for your phone from the [latest release](https://github.com/DipitMoun/Shiro/releases/latest). Most phones from the last few years need `arm64-v8a`; older ones need `armeabi-v7a`.
+2. Open it. If Android asks, allow installs from your browser or file manager.
+3. Later updates arrive inside the app, with a notification.
+
+Shiro needs Android 8.0 or newer. It is not on Google Play.
+
+## Privacy
+
+Shiro has no analytics, no ads and no automatic crash reports. Your library and history stay on your phone. Shiro only talks to a service when you use the feature that needs it: your Telegram account, your Matrix server, your trackers, the extensions you installed. The details are in [PRIVACY.md](./PRIVACY.md).
+
+## Relationship to Aniyomi and Mihon
+
+Shiro is an independent, unofficial fork. It is not affiliated with or endorsed by the Aniyomi or Mihon projects, so please report Shiro problems [here](https://github.com/DipitMoun/Shiro/issues), not to them.
+
+Following their guidelines for forks, Shiro has its own name and icon, its own application ID (`io.github.DipitMoun.shiro`) so it installs next to Aniyomi or Mihon without conflict, its own update checker pointed at this repository, and none of their analytics or crash-reporting endpoints.
+
+## Building
+
+```bash
+git clone https://github.com/DipitMoun/Shiro.git
+cd Shiro
+./gradlew :app:assembleDebug
+```
+
+You need JDK 17 and the Android SDK. Push notifications need your own `app/google-services.json`; without it the app builds and runs with push turned off.
+
 ## Contributing
 
-[Code of conduct](./CODE_OF_CONDUCT.md) · [Contributing guide](./CONTRIBUTING.md)
+Bug reports and pull requests are welcome on this repository. For anything big, open an issue first so we can talk about it. See the [contributing guide](./CONTRIBUTING.md) and the [code of conduct](./CODE_OF_CONDUCT.md).
 
-Pull requests are welcome. For major changes, please open an issue first to discuss what you would like to change.
+## Credits
 
-Before reporting a new issue, take a look at the [FAQ](https://aniyomi.org/docs/faq/general), the [changelog](https://aniyomi.org/changelogs/) and the already opened [issues](https://github.com/aniyomiorg/aniyomi/issues); if you got any questions, join our [Discord server](https://discord.gg/F32UjdJZrR).
+Shiro stands on the work of many people:
 
-### Repositories
+- [Aniyomi](https://github.com/aniyomiorg/aniyomi), [Mihon](https://github.com/mihonapp/mihon) and the Tachiyomi project before them, and all of their contributors.
+- [mpv-android](https://github.com/mpv-android/mpv-android), [matrix-rust-sdk](https://github.com/matrix-org/matrix-rust-sdk), [TDLib](https://github.com/tdlib/td).
+- [AniList](https://anilist.co), [MangaDex](https://mangadex.org), [AnimeThemes](https://animethemes.moe) and [LRCLIB](https://lrclib.net) for the data that fills series pages, openings and lyrics.
 
-[![aniyomiorg/aniyomi-website - GitHub](https://github-readme-stats.vercel.app/api/pin/?username=aniyomiorg&repo=aniyomi-website&bg_color=161B22&text_color=c9d1d9&title_color=818cf8&icon_color=818cf8&border_radius=8&hide_border=true&description_lines_count=2)](https://github.com/aniyomiorg/aniyomi-website/)
-[![aniyomiorg/aniyomi-mpv-lib - GitHub](https://github-readme-stats.vercel.app/api/pin/?username=aniyomiorg&repo=aniyomi-mpv-lib&bg_color=161B22&text_color=c9d1d9&title_color=818cf8&icon_color=818cf8&border_radius=8&hide_border=true&description_lines_count=2)](https://github.com/aniyomiorg/aniyomi-mpv-lib/)
+## Disclaimer
 
-### Credits
+The developers of this application have no affiliation with the content providers available through it, and the application hosts zero content.
 
-Thank you to all the people who have contributed!
-
-<a href="https://github.com/aniyomiorg/aniyomi/graphs/contributors">
-    <img src="https://contrib.rocks/image?repo=aniyomiorg/aniyomi" alt="Aniyomi app contributors" title="Aniyomi app contributors" width="800"/>
-</a>
-
-### Disclaimer
-
-The developer(s) of this application does not have any affiliation with the content providers available, and this application hosts zero content.
-
-### License
+## License
 
 <pre>
 Copyright © 2015 Javier Tomás
 Copyright © 2024 Mihon Open Source Project
 Copyright © 2024 Aniyomi Open Source Project
+Copyright © 2026 DipitMoun
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -83,5 +118,3 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 </pre>
-
-</div>

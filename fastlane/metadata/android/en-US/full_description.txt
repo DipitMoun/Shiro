@@ -1,13 +1,34 @@
-Discover and watch anime, cartoons, series, and more – easier than ever on your Android device.
-<h3>Features</h3>
+Shiro brings anime, manga and the files piling up in your Telegram channels into one Android app, with your friends around to talk about them, without spoiling anything.
+
+<h3>Watch and read</h3>
 <ul>
-<li>Local reading and watching of content.</li>
-<li>A configurable reader with multiple viewers, reading directions and other settings.</li>
-<li>A configurable player built on mpv-android with multiple options and settings.</li>
-<li>Tracker support: MyAnimeList, AniList, Kitsu, MangaUpdates, Shikimori, Simkl, and Bangumi support.</li>
-<li>Categories to organize your library.</li>
-<li>Light and dark themes.</li>
-<li>Schedule updating your library for new chapters/episodes.</li>
-<li>Create backups locally to read/watch offline or to your desired cloud service.</li>
-<li>Plus much more...</li>
+<li>A player built on mpv-android and a reader with paged, long-strip and webtoon modes.</li>
+<li>Extensions you add yourself, from the repositories you choose. Shiro ships with none.</li>
+<li>Library with nested collections, downloads, backups, and progress sync with AniList, MyAnimeList, Kitsu, MangaUpdates, Shikimori, Simkl and Bangumi.</li>
 </ul>
+
+<h3>Your Telegram channels, sorted</h3>
+<ul>
+<li>Sign in with your own Telegram account and pick the channels you already follow.</li>
+<li>Each channel is read in the order things were posted, so every file lands in the right series.</li>
+<li>Every series gets a page with cover, synopsis and numbered episodes or chapters, matched with AniList and MangaDex.</li>
+</ul>
+
+<h3>Friends, threads and moments</h3>
+<ul>
+<li>Add friends over Matrix and see what they are watching and reading.</li>
+<li>One thread per series. Share an episode and a timestamp, or a chapter and a page, straight from the player or the reader.</li>
+<li>Moments from episodes you have not seen yet stay hidden. Private chats are end-to-end encrypted.</li>
+<li>24-hour stories with the anime opening of your choice playing behind them.</li>
+</ul>
+
+<h3>Openings, endings and lyrics</h3>
+<ul>
+<li>Every opening and ending of a series from AnimeThemes, in a full-screen player.</li>
+<li>Synced lyrics from LRCLIB, and the full opening video one tap away.</li>
+</ul>
+
+<h3>Privacy</h3>
+No analytics, no ads, no automatic crash reports. Your library stays on your phone.
+
+Shiro is an unofficial fork of Aniyomi, based on Mihon. It hosts no content and is not affiliated with any content provider.
