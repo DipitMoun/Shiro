@@ -1,0 +1,167 @@
+name: Desktop release
+
+# Builds the four desktop installers and attaches them, with desktop.json, to a release
+# that already exists. It never creates a release or changes its flags, so
+# releases/latest/download/latest.json keeps working for Android.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, for example v0.23.1
+        required: true
+      publish:
+        description: Attach the installers to the release
+        type: boolean
+        default: true
+  # Desktop branches build the installers without publishing anything.
+  push:
+    branches: ["desktop/**"]
+    paths:
+      - "desktop/**"
+      - ".github/workflows/desktop-release.yml"
+      - "gradle.properties"
+      - "tools/release/**"
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-22.04
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version_name: ${{ steps.version.outputs.version_name }}
+      version_code: ${{ steps.version.outputs.version_code }}
+      publish: ${{ steps.version.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'release' && github.event.release.tag_name || '' }}
+
+      - name: Read the version and compare it with the tag
+        id: version
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_PUBLISH: ${{ inputs.publish }}
+        run: |
+          name=$(grep '^shiro.versionName=' gradle.properties | cut -d= -f2 | tr -d '\r')
+          code=$(grep '^shiro.versionCode=' gradle.properties | cut -d= -f2 | tr -d '\r')
+          case "$EVENT" in
+            release) tag="$RELEASE_TAG"; publish=true ;;
+            workflow_dispatch) tag="$INPUT_TAG"; publish="$INPUT_PUBLISH" ;;
+            *) tag="v$name"; publish=false ;;
+          esac
+          if [ "$tag" != "v$name" ]; then
+            echo "::error::Tag $tag does not match shiro.versionName $name"
+            exit 1
+          fi
+          {
+            echo "tag=$tag"
+            echo "version_name=$name"
+            echo "version_code=$code"
+            echo "publish=$publish"
+          } >> "$GITHUB_OUTPUT"
+          echo "Version $name ($code), tag $tag, publish $publish"
+
+  package:
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            task: packageMsi
+            format: msi
+            key: windows-x64
+          - os: macos-15
+            task: packageDmg
+            format: dmg
+            key: macos-arm64
+          - os: macos-15-intel
+            task: packageDmg
+            format: dmg
+            key: macos-x64
+          - os: ubuntu-22.04
+            task: packageDeb
+            format: deb
+            key: linux-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'release' && github.event.release.tag_name || '' }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build the macOS icon
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -e
+          set_dir=$(mktemp -d)/shiro.iconset
+          mkdir -p "$set_dir"
+          for size in 16 32 128 256 512; do
+            sips -z $size $size desktop/icons/shiro.png --out "$set_dir/icon_${size}x${size}.png" > /dev/null
+            double=$((size * 2))
+            sips -z $double $double desktop/icons/shiro.png --out "$set_dir/icon_${size}x${size}@2x.png" > /dev/null
+          done
+          iconutil -c icns "$set_dir" -o desktop/icons/shiro.icns
+
+      - name: Build the installer
+        shell: bash
+        run: ./gradlew :desktop:${{ matrix.task }} --no-configuration-cache
+
+      - name: Name it after the version and platform
+        shell: bash
+        env:
+          VERSION_NAME: ${{ needs.check.outputs.version_name }}
+        run: |
+          set -e
+          mkdir -p out
+          src=$(ls desktop/build/compose/binaries/main/${{ matrix.format }}/*.${{ matrix.format }} | head -n 1)
+          cp "$src" "out/shiro-$VERSION_NAME-${{ matrix.key }}.${{ matrix.format }}"
+          ls -l out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ matrix.key }}
+          path: out/*
+          if-no-files-found: error
+
+  publish:
+    needs: [check, package]
+    if: needs.check.outputs.publish == 'true'
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'release' && github.event.release.tag_name || '' }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: installer-*
+          path: out
+          merge-multiple: true
+
+      - name: Write desktop.json
+        run: >
+          node tools/release/make-desktop-json.js --dir out
+          --version-name "${{ needs.check.outputs.version_name }}"
+          --version-code "${{ needs.check.outputs.version_code }}"
+          --notes-file WHATS-NEW.md
+
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.tag }}
+        run: gh release upload "$TAG" out/* --clobber --repo "$GITHUB_REPOSITORY"

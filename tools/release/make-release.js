@@ -12,6 +12,7 @@
 const fs = require("fs");
 const path = require("path");
 const { createPatch, applyPatch, sha256 } = require("./apk-patch");
+const { readNotes } = require("./notes");
 
 const repo = path.resolve(__dirname, "..", "..");
 const args = Object.fromEntries(
@@ -87,24 +88,12 @@ for (const { abi, file } of builds) {
   apks[abi] = { url: `${baseUrl}/${apkName}`, sha256: apkSha, size: apk.length, patches };
 }
 
-// ---- "what's new" shown by the app
-function notes() {
-  if (!fs.existsSync(notesFile)) return "";
-  const lines = fs.readFileSync(notesFile, "utf8").split(/\r?\n/);
-  const start = lines.findIndex((l) => l.trim() === "### Quoi de neuf");
-  if (start < 0) return "";
-  const body = [];
-  for (const line of lines.slice(start + 1)) {
-    if (line.startsWith("### ") || line.trim() === "---") break;
-    body.push(line);
-  }
-  return body.join("\n").trim();
-}
+// ---- "what's new" shown by the app: see notes.js
 
 const manifest = {
   versionCode,
   versionName,
-  notes: notes(),
+  notes: readNotes(notesFile),
   releasePage: `https://github.com/DipitMoun/Shiro/releases/tag/v${versionName}`,
   apks,
 };

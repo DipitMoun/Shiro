@@ -31,3 +31,17 @@ reçoivent l'APK complet.
 - Le patch est petit tant que les bibliothèques natives (Matrix, ffmpeg, Telegram…) ne changent
   pas. Si on les met à jour, le patch grossit d'autant.
 - Vérification de l'outil : `node tools/release/selftest.js`
+
+## Version ordinateur
+
+Rien de plus à faire à la main : publier la release comme d'habitude lance le workflow
+`.github/workflows/desktop-release.yml`. Il vérifie que le tag correspond à `shiro.versionName`,
+construit les quatre installateurs (Windows, macOS Apple et Intel, Linux) et les ajoute à la
+release avec `desktop.json`, le fichier que la version ordinateur lit pour proposer une mise à
+jour. Il ne crée ni ne modifie la release elle-même.
+
+Dans les notes de la release, ajoute un lien vers le guide d'installation :
+[docs/desktop/INSTALLER.md](../../docs/desktop/INSTALLER.md).
+
+Sans release, chaque push sur une branche `desktop/...` construit aussi les installateurs (visibles
+dans les artefacts du workflow), sans rien publier.
