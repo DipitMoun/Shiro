@@ -161,6 +161,11 @@ jobs:
           set -e
           jar cf "out/matrix-sdk-jvm-natives-$SDK_VERSION.jar" -C natives .
           jar tf "out/matrix-sdk-jvm-natives-$SDK_VERSION.jar"
+          # One jar per system too: a desktop build downloads only its own library.
+          for dir in natives/*/; do
+            platform=$(basename "$dir")
+            jar cf "out/matrix-sdk-jvm-natives-$SDK_VERSION-$platform.jar" -C natives "$platform"
+          done
           (cd out && sha256sum matrix-sdk-jvm-* > SHA256SUMS && cat SHA256SUMS)
 
       - name: Attach to the pre-release

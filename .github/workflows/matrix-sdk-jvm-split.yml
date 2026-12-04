@@ -1,0 +1,37 @@
+name: Matrix SDK JVM split
+
+# Splits the natives jar of the Matrix SDK JVM pre-release into one jar per system, so a
+# desktop build only downloads its own library (about 40 MB instead of 160 MB). New builds
+# of matrix-sdk-jvm.yml publish the per-system jars directly; this one converts a release
+# published before that.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/matrix-sdk-jvm-split.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  split:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Split and attach
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          version=$(gh api "repos/$GITHUB_REPOSITORY/contents/gradle.properties?ref=$GITHUB_SHA" --jq .content | base64 -d | sed -n 's/^shiro.matrixSdkVersion=//p')
+          tag="matrix-sdk-jvm-v$version"
+          mkdir work out && cd work
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "matrix-sdk-jvm-natives-$version.jar" --pattern "matrix-sdk-jvm-bindings-$version.zip"
+          mkdir natives && (cd natives && unzip -q "../matrix-sdk-jvm-natives-$version.jar" && rm -rf META-INF)
+          for dir in natives/*/; do
+            platform=$(basename "$dir")
+            jar cf "../out/matrix-sdk-jvm-natives-$version-$platform.jar" -C natives "$platform"
+          done
+          cp "matrix-sdk-jvm-bindings-$version.zip" "matrix-sdk-jvm-natives-$version.jar" ../out/
+          cd ../out && sha256sum matrix-sdk-jvm-* > SHA256SUMS && cat SHA256SUMS && ls -l
+          gh release upload "$tag" matrix-sdk-jvm-natives-*-*.jar SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"
+          echo "Latest release is still: $(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
