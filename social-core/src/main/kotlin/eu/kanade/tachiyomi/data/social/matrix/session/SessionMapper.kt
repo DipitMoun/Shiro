@@ -7,7 +7,7 @@ import org.matrix.rustcomponents.sdk.SlidingSyncVersion
  * Translates between [PersistedSession] (stable, serialisable) and the Rust SDK
  * `Session` class. Top-level extensions, package-private (`internal`).
  */
-internal fun PersistedSession.toSdk(): Session = Session(
+fun PersistedSession.toSdk(): Session = Session(
     userId = userId,
     deviceId = deviceId,
     accessToken = accessToken,
@@ -19,7 +19,7 @@ internal fun PersistedSession.toSdk(): Session = Session(
     slidingSyncVersion = SlidingSyncVersion.NATIVE,
 )
 
-internal fun Session.toPersisted(displayName: String? = null): PersistedSession =
+fun Session.toPersisted(displayName: String? = null): PersistedSession =
     PersistedSession(
         userId = userId,
         deviceId = deviceId,

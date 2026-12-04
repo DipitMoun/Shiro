@@ -286,6 +286,7 @@ dependencies {
     implementation(projects.domain)
     implementation(projects.presentationCore)
     implementation(projects.platformApi)
+    implementation(projects.socialCore)
     implementation(projects.presentationWidget)
 
     // Compose

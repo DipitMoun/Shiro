@@ -12,6 +12,18 @@ object ShiroLog {
 
     @Volatile
     var sink: LogSink = Silent
+
+    /** For code that logs under a fixed tag, so existing log filters keep working. */
+    inline fun log(
+        tag: String,
+        priority: LogPriority = LogPriority.DEBUG,
+        throwable: Throwable? = null,
+        message: () -> String,
+    ) {
+        val sink = sink
+        if (sink === Silent) return
+        sink.log(priority, tag, message(), throwable)
+    }
 }
 
 /** Same shape as the app's logcat helper; the tag is the caller's class name. */
@@ -19,9 +31,4 @@ inline fun Any.logcat(
     priority: LogPriority = LogPriority.DEBUG,
     throwable: Throwable? = null,
     message: () -> String = { "" },
-) {
-    val sink = ShiroLog.sink
-    if (sink === ShiroLog.Silent) return
-    val tag = javaClass.name.substringAfterLast('.').substringBefore('$')
-    sink.log(priority, tag, message(), throwable)
-}
+) = ShiroLog.log(javaClass.name.substringAfterLast('.').substringBefore('$'), priority, throwable, message)

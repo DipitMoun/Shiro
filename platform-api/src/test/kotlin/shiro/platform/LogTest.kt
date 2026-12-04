@@ -27,6 +27,16 @@ class LogTest {
     }
 
     @Test
+    fun `log with an explicit tag keeps that tag`() {
+        val entries = mutableListOf<Entry>()
+        ShiroLog.sink = LogSink { priority, tag, message, throwable -> entries += Entry(priority, tag, message, throwable) }
+
+        ShiroLog.log("SocialOverlay", LogPriority.ERROR) { "logout failed" }
+
+        entries shouldBe listOf(Entry(LogPriority.ERROR, "SocialOverlay", "logout failed", null))
+    }
+
+    @Test
     fun `message lambda is not evaluated when the sink is the default`() {
         ShiroLog.sink = ShiroLog.Silent
         var evaluated = false

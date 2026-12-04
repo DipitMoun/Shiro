@@ -53,8 +53,7 @@ object SocialMediaLoader {
             // The SDK expects {"file": <description>}. The bare description has a "url" key, so it
             // used to be read as a plain address: the encrypted bytes came back undecrypted.
             media.encryptedFileJson != null -> MediaSource.fromJson("""{"file":${media.encryptedFileJson}}""")
-            media.url != null -> MediaSource.fromUrl(media.url)
-            else -> error("Image sans adresse")
+            else -> MediaSource.fromUrl(media.url ?: error("Image sans adresse"))
         }
         val bytes = fetch(client, source)
         cache.put(media.cacheKey, bytes)
