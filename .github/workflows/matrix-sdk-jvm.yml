@@ -107,6 +107,16 @@ jobs:
           path: natives
           if-no-files-found: error
 
+      - name: Turn off the Android options of the SDK crates
+        if: runner.os == 'Linux'
+        working-directory: sdk
+        run: |
+          # Some crates set android or android_cleaner in their own uniffi.toml, and
+          # library mode lets those win over --config. The checkout is throwaway.
+          files=$(grep -rlE --include=uniffi.toml '^[[:space:]]*android(_cleaner)?[[:space:]]*=' . || true)
+          echo "$files"
+          [ -z "$files" ] || sed -i -E 's/^([[:space:]]*android(_cleaner)?[[:space:]]*=[[:space:]]*)true/\1false/' $files
+
       - name: Generate the Kotlin bindings for the JVM
         if: runner.os == 'Linux'
         working-directory: sdk
