@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more.settings.screen
 
+import eu.kanade.tachiyomi.ui.social.summary
 import eu.kanade.tachiyomi.util.system.toast
 import eu.kanade.tachiyomi.util.system.powerManager
 import androidx.core.net.toUri
@@ -132,6 +133,15 @@ class SettingsSocialScreen : Screen() {
         var avatarError by remember { mutableStateOf<String?>(null) }
 
         val account = (sessionState as? SocialSessionState.Authenticated)?.account
+        val recovery = remember { Injekt.get<eu.kanade.tachiyomi.data.social.matrix.recovery.SocialRecovery>() }
+        val recoveryStatus by recovery.status.collectAsState()
+        var recoveryOpen by remember { mutableStateOf(false) }
+        androidx.compose.runtime.LaunchedEffect(account?.userId) {
+            if (account != null) runCatching { recovery.watch() }
+        }
+        if (recoveryOpen) {
+            eu.kanade.tachiyomi.ui.social.SocialRecoveryDialog(recovery, onDismiss = { recoveryOpen = false })
+        }
 
         // Doze and OEM battery savers delay or kill the sync service otherwise.
         fun isIgnoringBatteryOptimizations() =
@@ -313,6 +323,15 @@ class SettingsSocialScreen : Screen() {
                                 onCheckedChanged = activityService::setShareEnabled,
                             )
                         },
+                    ),
+                )
+            }
+            if (account != null) {
+                add(
+                    Preference.PreferenceItem.TextPreference(
+                        title = "Clé de récupération",
+                        subtitle = recoveryStatus.summary(),
+                        onClick = { recoveryOpen = true },
                     ),
                 )
             }

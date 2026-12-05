@@ -502,6 +502,10 @@ class AppModule(val app: Application) : InjektModule {
         }
         addSingletonFactory { SocialInbox(get<MatrixSessionManager>()) }
         addSingletonFactory {
+            val delegate = get<RustSessionDelegate>()
+            eu.kanade.tachiyomi.data.social.matrix.recovery.SocialRecovery(clientProvider = { delegate.clientOrNull() })
+        }
+        addSingletonFactory {
             SocialInviteMonitor(
                 stores = get<KeyValueStores>(),
                 notifier = get<SocialNotifier>(),

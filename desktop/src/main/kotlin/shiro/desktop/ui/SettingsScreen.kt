@@ -72,6 +72,8 @@ fun SettingsScreen(
             TextButton(onClick = { confirmLogout = true }) { Text("Se déconnecter", color = ShiroPalette.Seal) }
         }
 
+        RecoverySection(social)
+
         Section("Application")
         Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp).widthIn(max = 560.dp)) {
             Text("Shiro ${BuildInfo.VERSION_NAME} pour ordinateur", fontSize = 15.sp)

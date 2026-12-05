@@ -143,6 +143,7 @@ class DesktopSocial(
     val ownProfile = SocialOwnProfile(session, avatars)
     val friendRemover = SocialFriendRemover(session, friends)
     val inbox = SocialInbox(session)
+    val recovery = eu.kanade.tachiyomi.data.social.matrix.recovery.SocialRecovery(clientProvider = clientProvider)
 
     val activity = SocialActivityService(
         stores = stores,
@@ -227,6 +228,7 @@ class DesktopSocial(
             runCatching { FriendRecovery.recover(client, self, friends) }
                 .onFailure { logcat(LogPriority.WARN, it) { "friend recovery failed" } }
         }
+        runCatching { recovery.watch() }
         live.start()
         stories.start()
         runCatching { invites.refresh() }
