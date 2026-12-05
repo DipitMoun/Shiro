@@ -15,32 +15,11 @@ kotlin {
     }
 }
 
-// source-api without its expect declarations (the JVM ones live here) and without
-// torrent support, which needs the torrent server.
-val sourceApiJvm by tasks.registering(Sync::class) {
-    from("../source-api/src/commonMain/kotlin") {
-        exclude(
-            "**/PreferenceScreen.kt",
-            "eu/kanade/tachiyomi/util/RxExtension.kt",
-            "eu/kanade/tachiyomi/torrentutils/TorrentUtils.kt",
-        )
-    }
-    into(layout.buildDirectory.dir("generated/source-api-jvm"))
-}
-
-
-sourceSets.main {
-    kotlin.srcDir(sourceApiJvm)
-}
-
-// Generated and copied code: its warnings are not ours to fix here.
-tasks.compileKotlin {
-    compilerOptions.suppressWarnings.set(true)
-}
-
 dependencies {
     implementation("de.femtopedia.dex2jar:dex-translator:2.4.39")
     api(projects.core.common)
+    api(projects.androidCompat)
+    api(projects.sourceApi)
     api(libs.okhttp.core)
     implementation(libs.okhttp.brotli)
     api(libs.okio)
