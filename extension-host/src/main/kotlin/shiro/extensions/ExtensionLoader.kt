@@ -5,7 +5,6 @@ import com.googlecode.d2j.reader.MultiDexFileReader
 import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.AnimeSourceFactory
 import java.io.File
-import java.net.URLClassLoader
 
 data class InstalledExtension(
     val pkgName: String,
@@ -25,7 +24,7 @@ sealed interface LoadResult {
     data class Error(val pkgName: String, val reason: LoadError, val cause: Throwable? = null) : LoadResult
 }
 
-/** Same rules as Android's AnimeExtensionLoader, with a URLClassLoader over the converted jar. */
+/** Same rules as Android's AnimeExtensionLoader, with the converted jar loaded in memory. */
 object ExtensionLoader {
     private const val FEATURE = "tachiyomi.animeextension"
     private const val META_CLASS = "tachiyomi.animeextension.class"
@@ -68,7 +67,11 @@ object ExtensionLoader {
         val classNames = sourceClassNames(pkg, meta)
         if (classNames.isEmpty()) return error(LoadError.NO_SOURCE_CLASS)
 
-        val loader = URLClassLoader(arrayOf(jar.toURI().toURL()), AnimeSource::class.java.classLoader)
+        val loader = try {
+            InMemoryJarClassLoader(jar, AnimeSource::class.java.classLoader)
+        } catch (e: Exception) {
+            return error(LoadError.CLASS_LOAD_FAILED, e)
+        }
         val sources = try {
             classNames.flatMap { name ->
                 when (val obj = Class.forName(name, false, loader).getDeclaredConstructor().newInstance()) {
@@ -78,7 +81,6 @@ object ExtensionLoader {
                 }
             }
         } catch (e: Throwable) {
-            loader.close()
             return error(LoadError.CLASS_LOAD_FAILED, e)
         }
         val langs = sources.mapNotNull { (it as? eu.kanade.tachiyomi.animesource.AnimeCatalogueSource)?.lang }.toSet()
