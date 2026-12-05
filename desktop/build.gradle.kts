@@ -1,3 +1,6 @@
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 plugins {
@@ -67,7 +70,84 @@ sourceSets.main {
     kotlin.srcDir("../social-core/src/main/kotlin")
 }
 
+// The shared screens use material-icons-extended: about 35 MB for the few dozen icons drawn.
+// The app ships only the icon classes its own code and the shared modules reference.
+val iconsExtendedModule = "material-icons-extended-desktop"
+val iconsExtended by configurations.creating {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+// The project jars that may draw icons, resolved like the runtime classpath (without the icons).
+val iconUsers by configurations.creating {
+    isCanBeConsumed = false
+    extendsFrom(configurations.implementation.get())
+    exclude(group = "org.jetbrains.compose.material", module = iconsExtendedModule)
+    attributes {
+        val runtime = configurations.runtimeClasspath.get().attributes
+        runtime.keySet().forEach { key ->
+            @Suppress("UNCHECKED_CAST")
+            attribute(key as Attribute<Any>, runtime.getAttribute(key)!!)
+        }
+    }
+}
+configurations.runtimeClasspath {
+    exclude(group = "org.jetbrains.compose.material", module = iconsExtendedModule)
+}
+
+val slimIcons by tasks.registering {
+    val root = rootDir.absolutePath
+    val users = iconUsers.filter { it.absolutePath.startsWith(root) }
+    val ownClasses = sourceSets.main.get().output.classesDirs
+    val full = iconsExtended
+    val core = iconUsers.filter { "material-icons-core" in it.name }
+    inputs.files(core)
+    val out = layout.buildDirectory.file("slim-icons/material-icons-extended-used.jar")
+    inputs.files(users, ownClasses, full)
+    outputs.file(out)
+    doLast {
+        val iconClass = Regex("androidx/compose/material/icons/[a-z/]+/[A-Za-z0-9_]+Kt")
+        val used = mutableSetOf<String>()
+        fun scan(bytes: ByteArray) {
+            iconClass.findAll(String(bytes, Charsets.ISO_8859_1)).forEach { used += it.value }
+        }
+        (users.files + ownClasses.files).forEach { file ->
+            when {
+                file.isDirectory -> file.walk().filter { it.extension == "class" }.forEach { scan(it.readBytes()) }
+                file.extension == "jar" -> ZipFile(file).use { zip ->
+                    zip.entries().asSequence().filter { it.name.endsWith(".class") }
+                        .forEach { scan(zip.getInputStream(it).readBytes()) }
+                }
+            }
+        }
+        val target = out.get().asFile
+        target.parentFile.mkdirs()
+        var kept = 0
+        ZipOutputStream(target.outputStream()).use { slim ->
+            ZipFile(full.singleFile).use { zip ->
+                zip.entries().asSequence()
+                    .filter { it.name.endsWith(".class") && it.name.removeSuffix(".class").substringBefore('$') in used }
+                    .forEach { entry ->
+                        slim.putNextEntry(ZipEntry(entry.name))
+                        zip.getInputStream(entry).copyTo(slim)
+                        slim.closeEntry()
+                        kept++
+                    }
+            }
+        }
+        // Every referenced icon must be in the core set or in the slim jar, or the app crashes on that screen.
+        fun classNames(jar: File) = ZipFile(jar).use { zip ->
+            zip.entries().asSequence().map { it.name }.filter { it.endsWith(".class") }.map { it.removeSuffix(".class") }.toSet()
+        }
+        val available = classNames(target) + core.files.filter { "material-icons-core" in it.name }.flatMap(::classNames)
+        val missing = used - available
+        check(missing.isEmpty()) { "Icons referenced but not packaged: ${missing.sorted()}" }
+        logger.lifecycle("Icons kept: $kept classes for ${used.size} referenced icons")
+    }
+}
+
 dependencies {
+    iconsExtended("org.jetbrains.compose.material:$iconsExtendedModule:1.7.3")
+    runtimeOnly(files(slimIcons))
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
     // The core set only (under 1 MB): the extended one adds about 37 MB to the installers.
