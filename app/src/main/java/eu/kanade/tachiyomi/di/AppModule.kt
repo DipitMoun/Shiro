@@ -316,6 +316,12 @@ class AppModule(val app: Application) : InjektModule {
             CollectionMetadataManager(app.filesDir) { app.resources.openRawResource(eu.kanade.tachiyomi.R.drawable.telegram_baniere) }
         }
         addSingletonFactory { CollectionBootstrap() }
+        addSingletonFactory<eu.kanade.tachiyomi.ui.library.anime.AnimeLibraryPlatform> {
+            eu.kanade.tachiyomi.ui.library.anime.AndroidAnimeLibraryPlatform()
+        }
+        addSingletonFactory<eu.kanade.tachiyomi.ui.library.manga.MangaLibraryPlatform> {
+            eu.kanade.tachiyomi.ui.library.manga.AndroidMangaLibraryPlatform()
+        }
         addSingletonFactory<eu.kanade.presentation.library.LibraryPlatform> {
             eu.kanade.tachiyomi.ui.library.AndroidLibraryPlatform()
         }

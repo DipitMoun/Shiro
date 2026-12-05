@@ -1,6 +1,6 @@
 package eu.kanade.presentation.library.manga
 
-import android.content.res.Configuration
+import tachiyomi.presentation.core.util.isLandscape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.padding
@@ -16,11 +16,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import eu.kanade.presentation.components.TabbedDialog
 import eu.kanade.presentation.components.TabbedDialogPaddings
 import eu.kanade.tachiyomi.ui.library.manga.MangaLibrarySettingsScreenModel
-import eu.kanade.tachiyomi.util.system.isReleaseBuildType
+import eu.kanade.shared.SharedConfig
 import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.domain.category.model.Category
@@ -80,7 +79,7 @@ private fun ColumnScope.FilterPage(
     screenModel: MangaLibrarySettingsScreenModel,
 ) {
     val filterDownloaded by screenModel.libraryPreferences.filterDownloadedManga().collectAsState()
-    val downloadedOnly by screenModel.preferences.downloadedOnly().collectAsState()
+    val downloadedOnly by screenModel.downloadedOnly.collectAsState()
     val autoUpdateMangaRestrictions by screenModel.libraryPreferences.autoUpdateItemRestrictions().collectAsState()
 
     TriStateItem(
@@ -119,7 +118,7 @@ private fun ColumnScope.FilterPage(
     )
 
     // TODO: re-enable when custom intervals are ready for stable
-    if ((!isReleaseBuildType) && LibraryPreferences.ENTRY_OUTSIDE_RELEASE_PERIOD in autoUpdateMangaRestrictions) {
+    if ((!SharedConfig.isReleaseBuild) && LibraryPreferences.ENTRY_OUTSIDE_RELEASE_PERIOD in autoUpdateMangaRestrictions) {
         val filterIntervalCustom by screenModel.libraryPreferences.filterIntervalCustom().collectAsState()
         TriStateItem(
             label = stringResource(MR.strings.action_filter_interval_custom),
@@ -246,9 +245,9 @@ private fun ColumnScope.DisplayPage(
         }
     }
 
-    val configuration = LocalConfiguration.current
+    val landscape = isLandscape()
     val columnPreference = remember {
-        if (configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+        if (landscape) {
             screenModel.libraryPreferences.mangaLandscapeColumns()
         } else {
             screenModel.libraryPreferences.mangaPortraitColumns()

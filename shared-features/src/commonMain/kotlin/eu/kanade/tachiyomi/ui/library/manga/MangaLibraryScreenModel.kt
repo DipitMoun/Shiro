@@ -9,26 +9,17 @@ import androidx.compose.ui.util.fastDistinctBy
 import androidx.compose.ui.util.fastFilter
 import androidx.compose.ui.util.fastMap
 import androidx.compose.ui.util.fastMapNotNull
-import cafe.adriel.voyager.core.model.StateScreenModel
-import cafe.adriel.voyager.core.model.screenModelScope
+import eu.kanade.domain.base.downloadedOnlyPreference
+import eu.kanade.shared.model.StateScreenModel
+import eu.kanade.shared.model.screenModelScope
 import eu.kanade.core.preference.PreferenceMutableState
 import eu.kanade.core.preference.asState
 import eu.kanade.core.util.fastFilterNot
 import eu.kanade.core.util.fastPartition
-import eu.kanade.domain.base.BasePreferences
-import eu.kanade.domain.entries.manga.interactor.UpdateManga
-import eu.kanade.domain.items.chapter.interactor.SetReadStatus
 import eu.kanade.presentation.components.SEARCH_DEBOUNCE_MILLIS
 import eu.kanade.presentation.entries.DownloadAction
 import eu.kanade.presentation.library.components.LibraryToolbarTitle
-import eu.kanade.tachiyomi.data.cache.MangaCoverCache
-import eu.kanade.tachiyomi.data.download.manga.MangaDownloadCache
-import eu.kanade.tachiyomi.data.download.manga.MangaDownloadManager
-import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.source.model.SManga
-import eu.kanade.tachiyomi.source.online.HttpSource
-import eu.kanade.tachiyomi.util.chapter.getNextUnread
-import eu.kanade.tachiyomi.util.removeCovers
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.mutate
@@ -70,7 +61,8 @@ import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.source.manga.service.MangaSourceManager
 import tachiyomi.domain.track.manga.interactor.GetTracksPerManga
 import tachiyomi.domain.track.manga.model.MangaTrack
-import tachiyomi.source.local.entries.manga.isLocal
+import tachiyomi.core.common.preference.Preference
+import tachiyomi.core.common.preference.PreferenceStore
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import kotlin.random.Random
@@ -86,16 +78,11 @@ class MangaLibraryScreenModel(
     private val getTracksPerManga: GetTracksPerManga = Injekt.get(),
     private val getNextChapters: GetNextChapters = Injekt.get(),
     private val getChaptersByMangaId: GetChaptersByMangaId = Injekt.get(),
-    private val setReadStatus: SetReadStatus = Injekt.get(),
-    private val updateManga: UpdateManga = Injekt.get(),
     private val setMangaCategories: SetMangaCategories = Injekt.get(),
-    private val preferences: BasePreferences = Injekt.get(),
     private val libraryPreferences: LibraryPreferences = Injekt.get(),
-    private val coverCache: MangaCoverCache = Injekt.get(),
     private val sourceManager: MangaSourceManager = Injekt.get(),
-    private val downloadManager: MangaDownloadManager = Injekt.get(),
-    private val downloadCache: MangaDownloadCache = Injekt.get(),
-    private val trackerManager: TrackerManager = Injekt.get(),
+    private val platform: MangaLibraryPlatform = Injekt.get(),
+    private val downloadedOnly: Preference<Boolean> = Injekt.get<PreferenceStore>().downloadedOnlyPreference(),
 ) : StateScreenModel<MangaLibraryScreenModel.State>(State()) {
 
     var activeCategoryIndex: Int by libraryPreferences.lastUsedMangaCategory().asState(
@@ -162,7 +149,7 @@ class MangaLibraryScreenModel(
                 getLibraryFlow(),
                 getTracksPerManga.subscribe(),
                 getTrackingFilterFlow(),
-                downloadCache.changes,
+                platform.downloadChanges,
             ) { searchQuery, library, tracks, trackingFilter, _ ->
                 library
                     .applyFilters(tracks, trackingFilter)
@@ -248,9 +235,9 @@ class MangaLibraryScreenModel(
 
         val filterFnDownloaded: (MangaLibraryItem) -> Boolean = {
             applyFilter(filterDownloaded) {
-                it.libraryManga.manga.isLocal() ||
+                it.libraryManga.manga.source == LOCAL_SOURCE_ID ||
                     it.downloadCount > 0 ||
-                    downloadManager.getDownloadCount(it.libraryManga.manga) > 0
+                    platform.getDownloadCount(it.libraryManga.manga) > 0
             }
         }
 
@@ -314,13 +301,13 @@ class MangaLibraryScreenModel(
 
         val defaultTrackerScoreSortValue = -1.0
         val trackerScores by lazy {
-            val trackerMap = trackerManager.getAll(loggedInTrackerIds).associateBy { e -> e.id }
+            val trackerMap = platform.loggedInTrackers().filter { it.id in loggedInTrackerIds }.associateBy { e -> e.id }
             trackMap.mapValues { entry ->
                 when {
                     entry.value.isEmpty() -> null
                     else ->
                         entry.value
-                            .mapNotNull { trackerMap[it.trackerId]?.mangaService?.get10PointScore(it) }
+                            .mapNotNull { trackerMap[it.trackerId]?.get10PointScore(it) }
                             .average()
                 }
             }
@@ -388,7 +375,7 @@ class MangaLibraryScreenModel(
             libraryPreferences.languageBadge().changes(),
             libraryPreferences.autoUpdateItemRestrictions().changes(),
 
-            preferences.downloadedOnly().changes(),
+            downloadedOnly.changes(),
             libraryPreferences.filterDownloadedManga().changes(),
             libraryPreferences.filterUnread().changes(),
             libraryPreferences.filterStartedManga().changes(),
@@ -420,7 +407,7 @@ class MangaLibraryScreenModel(
         val libraryMangasFlow = combine(
             getLibraryManga.subscribe(),
             getLibraryItemPreferencesFlow(),
-            downloadCache.changes,
+            platform.downloadChanges,
         ) { libraryMangaList, prefs, _ ->
             libraryMangaList
                 .map { libraryManga ->
@@ -428,12 +415,12 @@ class MangaLibraryScreenModel(
                     MangaLibraryItem(
                         libraryManga,
                         downloadCount = if (prefs.downloadBadge) {
-                            downloadManager.getDownloadCount(libraryManga.manga).toLong()
+                            platform.getDownloadCount(libraryManga.manga).toLong()
                         } else {
                             0
                         },
                         unreadCount = if (prefs.unreadBadge) libraryManga.unreadCount else 0,
-                        isLocal = if (prefs.localBadge) libraryManga.manga.isLocal() else false,
+                        isLocal = if (prefs.localBadge) libraryManga.manga.source == LOCAL_SOURCE_ID else false,
                         sourceLanguage = if (prefs.languageBadge) {
                             sourceManager.getOrStub(libraryManga.manga.source).lang
                         } else {
@@ -461,7 +448,7 @@ class MangaLibraryScreenModel(
      * @return map of track id with the filter value
      */
     private fun getTrackingFilterFlow(): Flow<Map<Long, TriState>> {
-        return trackerManager.loggedInTrackersFlow().flatMapLatest { loggedInTrackers ->
+        return platform.loggedInTrackersFlow().flatMapLatest { loggedInTrackers ->
             if (loggedInTrackers.isEmpty()) return@flatMapLatest flowOf(emptyMap())
 
             val prefFlows = loggedInTrackers.map { tracker ->
@@ -488,7 +475,7 @@ class MangaLibraryScreenModel(
     }
 
     suspend fun getNextUnreadChapter(manga: Manga): Chapter? {
-        return getChaptersByMangaId.await(manga.id, applyScanlatorFilter = true).getNextUnread(manga, downloadManager)
+        return getChaptersByMangaId.await(manga.id, applyScanlatorFilter = true).let { platform.getNextUnread(manga, it) }
     }
 
     /**
@@ -528,17 +515,11 @@ class MangaLibraryScreenModel(
             mangas.forEach { manga ->
                 val chapters = getNextChapters.await(manga.id)
                     .fastFilterNot { chapter ->
-                        downloadManager.getQueuedDownloadOrNull(chapter.id) != null ||
-                            downloadManager.isChapterDownloaded(
-                                chapter.name,
-                                chapter.scanlator,
-                                manga.title,
-                                manga.source,
-                            )
+                        platform.isQueuedOrDownloaded(manga, chapter)
                     }
                     .let { if (amount != null) it.take(amount) else it }
 
-                downloadManager.downloadChapters(manga, chapters)
+                platform.downloadChapters(manga, chapters)
             }
         }
     }
@@ -550,10 +531,7 @@ class MangaLibraryScreenModel(
         val mangas = state.value.selection.toList()
         screenModelScope.launchNonCancellable {
             mangas.forEach { manga ->
-                setReadStatus.await(
-                    manga = manga.manga,
-                    read = read,
-                )
+                platform.setReadStatus(manga.manga, read)
             }
         }
         clearSelection()
@@ -571,22 +549,12 @@ class MangaLibraryScreenModel(
             val mangaToDelete = mangaList.distinctBy { it.id }
 
             if (deleteFromLibrary) {
-                val toDelete = mangaToDelete.map {
-                    it.removeCovers(coverCache)
-                    MangaUpdate(
-                        favorite = false,
-                        id = it.id,
-                    )
-                }
-                updateManga.awaitAll(toDelete)
+                platform.removeFromLibrary(mangaToDelete)
             }
 
             if (deleteChapters) {
                 mangaToDelete.forEach { manga ->
-                    val source = sourceManager.get(manga.source) as? HttpSource
-                    if (source != null) {
-                        downloadManager.deleteManga(manga, source)
-                    }
+                    platform.deleteDownloads(manga)
                 }
             }
         }
@@ -853,3 +821,6 @@ class MangaLibraryScreenModel(
 
 private fun parseCategoryStack(raw: String): List<Long> =
     raw.split(',').mapNotNull { it.trim().toLongOrNull() }
+
+// Id of the local source (source-local is Android only).
+private const val LOCAL_SOURCE_ID = 0L

@@ -94,6 +94,7 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         patchInjekt()
         ShiroLog.sink = AndroidLogSink
         ShiroLog.systemSink = AndroidSystemLogSink
+        eu.kanade.shared.SharedConfig.isReleaseBuild = eu.kanade.tachiyomi.util.system.isReleaseBuildType
 
         // Matrix Rust SDK: rustls-platform-verifier needs the Android Context
         // before the first TLS handshake, then initPlatform starts the FFI

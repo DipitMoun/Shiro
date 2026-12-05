@@ -44,6 +44,7 @@ kotlin {
                 implementation(composeLibs.ui.util)
 
                 implementation(composeLibs.activity)
+                api(libs.voyager.screenmodel)
                 implementation(aniyomilibs.ffmpeg.kit)
 
                 implementation(project.dependencies.platform(libs.coil.bom))

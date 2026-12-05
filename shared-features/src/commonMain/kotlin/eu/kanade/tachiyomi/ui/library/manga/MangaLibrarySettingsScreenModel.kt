@@ -1,38 +1,38 @@
-package eu.kanade.tachiyomi.ui.library.anime
+package eu.kanade.tachiyomi.ui.library.manga
 
-import cafe.adriel.voyager.core.model.ScreenModel
-import cafe.adriel.voyager.core.model.screenModelScope
-import eu.kanade.domain.base.BasePreferences
-import eu.kanade.tachiyomi.data.track.TrackerManager
+import eu.kanade.domain.base.downloadedOnlyPreference
+import eu.kanade.shared.model.ScreenModel
+import eu.kanade.shared.model.screenModelScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import tachiyomi.core.common.preference.Preference
+import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.core.common.util.lang.launchIO
-import tachiyomi.domain.category.anime.interactor.SetAnimeDisplayMode
-import tachiyomi.domain.category.anime.interactor.SetSortModeForAnimeCategory
+import tachiyomi.domain.category.manga.interactor.SetMangaDisplayMode
+import tachiyomi.domain.category.manga.interactor.SetSortModeForMangaCategory
 import tachiyomi.domain.category.model.Category
-import tachiyomi.domain.library.anime.model.AnimeLibrarySort
+import tachiyomi.domain.library.manga.model.MangaLibrarySort
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.library.service.LibraryPreferences
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import kotlin.time.Duration.Companion.seconds
 
-class AnimeLibrarySettingsScreenModel(
-    val preferences: BasePreferences = Injekt.get(),
+class MangaLibrarySettingsScreenModel(
+    val downloadedOnly: Preference<Boolean> = Injekt.get<PreferenceStore>().downloadedOnlyPreference(),
     val libraryPreferences: LibraryPreferences = Injekt.get(),
-    private val setAnimeDisplayMode: SetAnimeDisplayMode = Injekt.get(),
-    private val setSortModeForCategory: SetSortModeForAnimeCategory = Injekt.get(),
-    trackerManager: TrackerManager = Injekt.get(),
+    private val setMangaDisplayMode: SetMangaDisplayMode = Injekt.get(),
+    private val setSortModeForCategory: SetSortModeForMangaCategory = Injekt.get(),
+    platform: MangaLibraryPlatform = Injekt.get(),
 ) : ScreenModel {
 
-    val trackersFlow = trackerManager.loggedInTrackersFlow()
+    val trackersFlow = platform.loggedInTrackersFlow()
         .stateIn(
             scope = screenModelScope,
             started = SharingStarted.WhileSubscribed(5.seconds.inWholeMilliseconds),
-            initialValue = trackerManager.loggedInTrackers(),
+            initialValue = platform.loggedInTrackers(),
         )
 
     fun toggleFilter(preference: (LibraryPreferences) -> Preference<TriState>) {
@@ -42,17 +42,17 @@ class AnimeLibrarySettingsScreenModel(
     }
 
     fun toggleTracker(id: Int) {
-        toggleFilter { libraryPreferences.filterTrackedAnime(id) }
+        toggleFilter { libraryPreferences.filterTrackedManga(id) }
     }
 
     fun setDisplayMode(mode: LibraryDisplayMode) {
-        setAnimeDisplayMode.await(mode)
+        setMangaDisplayMode.await(mode)
     }
 
     fun setSort(
         category: Category?,
-        mode: AnimeLibrarySort.Type,
-        direction: AnimeLibrarySort.Direction,
+        mode: MangaLibrarySort.Type,
+        direction: MangaLibrarySort.Direction,
     ) {
         screenModelScope.launchIO {
             setSortModeForCategory.await(category, mode, direction)

@@ -9,28 +9,17 @@ import androidx.compose.ui.util.fastDistinctBy
 import androidx.compose.ui.util.fastFilter
 import androidx.compose.ui.util.fastMap
 import androidx.compose.ui.util.fastMapNotNull
-import cafe.adriel.voyager.core.model.StateScreenModel
-import cafe.adriel.voyager.core.model.screenModelScope
+import eu.kanade.domain.base.downloadedOnlyPreference
+import eu.kanade.shared.model.StateScreenModel
+import eu.kanade.shared.model.screenModelScope
 import eu.kanade.core.preference.PreferenceMutableState
 import eu.kanade.core.preference.asState
 import eu.kanade.core.util.fastFilterNot
 import eu.kanade.core.util.fastPartition
-import eu.kanade.domain.base.BasePreferences
-import eu.kanade.domain.entries.anime.interactor.UpdateAnime
-import eu.kanade.domain.items.episode.interactor.SetSeenStatus
 import eu.kanade.presentation.components.SEARCH_DEBOUNCE_MILLIS
 import eu.kanade.presentation.entries.DownloadAction
 import eu.kanade.presentation.library.components.LibraryToolbarTitle
 import eu.kanade.tachiyomi.animesource.model.SAnime
-import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
-import eu.kanade.tachiyomi.data.cache.AnimeBackgroundCache
-import eu.kanade.tachiyomi.data.cache.AnimeCoverCache
-import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadCache
-import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager
-import eu.kanade.tachiyomi.data.track.TrackerManager
-import eu.kanade.tachiyomi.util.episode.getNextUnseen
-import eu.kanade.tachiyomi.util.removeBackgrounds
-import eu.kanade.tachiyomi.util.removeCovers
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.mutate
@@ -72,7 +61,8 @@ import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.source.anime.service.AnimeSourceManager
 import tachiyomi.domain.track.anime.interactor.GetTracksPerAnime
 import tachiyomi.domain.track.anime.model.AnimeTrack
-import tachiyomi.source.local.entries.anime.isLocal
+import tachiyomi.core.common.preference.Preference
+import tachiyomi.core.common.preference.PreferenceStore
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import kotlin.random.Random
@@ -88,17 +78,11 @@ class AnimeLibraryScreenModel(
     private val getTracksPerAnime: GetTracksPerAnime = Injekt.get(),
     private val getNextEpisodes: GetNextEpisodes = Injekt.get(),
     private val getEpisodesByAnimeId: GetEpisodesByAnimeId = Injekt.get(),
-    private val setSeenStatus: SetSeenStatus = Injekt.get(),
-    private val updateAnime: UpdateAnime = Injekt.get(),
     private val setAnimeCategories: SetAnimeCategories = Injekt.get(),
-    private val preferences: BasePreferences = Injekt.get(),
     private val libraryPreferences: LibraryPreferences = Injekt.get(),
-    private val coverCache: AnimeCoverCache = Injekt.get(),
-    private val backgroundCache: AnimeBackgroundCache = Injekt.get(),
     private val sourceManager: AnimeSourceManager = Injekt.get(),
-    private val downloadManager: AnimeDownloadManager = Injekt.get(),
-    private val downloadCache: AnimeDownloadCache = Injekt.get(),
-    private val trackerManager: TrackerManager = Injekt.get(),
+    private val platform: AnimeLibraryPlatform = Injekt.get(),
+    private val downloadedOnly: Preference<Boolean> = Injekt.get<PreferenceStore>().downloadedOnlyPreference(),
 ) : StateScreenModel<AnimeLibraryScreenModel.State>(State()) {
 
     var activeCategoryIndex: Int by libraryPreferences.lastUsedAnimeCategory().asState(
@@ -165,7 +149,7 @@ class AnimeLibraryScreenModel(
                 getLibraryFlow(),
                 getTracksPerAnime.subscribe(),
                 getTrackingFilterFlow(),
-                downloadCache.changes,
+                platform.downloadChanges,
             ) { searchQuery, library, tracks, trackingFilter, _ ->
                 library
                     .applyFilters(tracks, trackingFilter)
@@ -251,9 +235,9 @@ class AnimeLibraryScreenModel(
 
         val filterFnDownloaded: (AnimeLibraryItem) -> Boolean = {
             applyFilter(filterDownloaded) {
-                it.libraryAnime.anime.isLocal() ||
+                it.libraryAnime.anime.source == LOCAL_SOURCE_ID ||
                     it.downloadCount > 0 ||
-                    downloadManager.getDownloadCount(it.libraryAnime.anime) > 0
+                    platform.getDownloadCount(it.libraryAnime.anime) > 0
             }
         }
 
@@ -317,13 +301,13 @@ class AnimeLibraryScreenModel(
 
         val defaultTrackerScoreSortValue = -1.0
         val trackerScores by lazy {
-            val trackerMap = trackerManager.getAll(loggedInTrackerIds).associateBy { e -> e.id }
+            val trackerMap = platform.loggedInTrackers().filter { it.id in loggedInTrackerIds }.associateBy { e -> e.id }
             trackMap.mapValues { entry ->
                 when {
                     entry.value.isEmpty() -> null
                     else ->
                         entry.value
-                            .mapNotNull { trackerMap[it.trackerId]?.animeService?.get10PointScore(it) }
+                            .mapNotNull { trackerMap[it.trackerId]?.get10PointScore(it) }
                             .average()
                 }
             }
@@ -401,7 +385,7 @@ class AnimeLibraryScreenModel(
             libraryPreferences.languageBadge().changes(),
             libraryPreferences.autoUpdateItemRestrictions().changes(),
 
-            preferences.downloadedOnly().changes(),
+            downloadedOnly.changes(),
             libraryPreferences.filterDownloadedAnime().changes(),
             libraryPreferences.filterUnseen().changes(),
             libraryPreferences.filterStartedAnime().changes(),
@@ -434,7 +418,7 @@ class AnimeLibraryScreenModel(
         val animelibAnimesFlow = combine(
             getLibraryAnime.subscribe(),
             getAnimelibItemPreferencesFlow(),
-            downloadCache.changes,
+            platform.downloadChanges,
         ) { animelibAnimeList, prefs, _ ->
             animelibAnimeList
                 .map { animelibAnime ->
@@ -442,12 +426,12 @@ class AnimeLibraryScreenModel(
                     AnimeLibraryItem(
                         animelibAnime,
                         downloadCount = if (prefs.downloadBadge) {
-                            downloadManager.getDownloadCount(animelibAnime.anime).toLong()
+                            platform.getDownloadCount(animelibAnime.anime).toLong()
                         } else {
                             0
                         },
                         unseenCount = if (prefs.unseenBadge) animelibAnime.unseenCount else 0,
-                        isLocal = if (prefs.localBadge) animelibAnime.anime.isLocal() else false,
+                        isLocal = if (prefs.localBadge) animelibAnime.anime.source == LOCAL_SOURCE_ID else false,
                         sourceLanguage = if (prefs.languageBadge) {
                             sourceManager.getOrStub(animelibAnime.anime.source).lang
                         } else {
@@ -475,7 +459,7 @@ class AnimeLibraryScreenModel(
      * @return map of track id with the filter value
      */
     private fun getTrackingFilterFlow(): Flow<Map<Long, TriState>> {
-        return trackerManager.loggedInTrackersFlow().flatMapLatest { loggedInTrackers ->
+        return platform.loggedInTrackersFlow().flatMapLatest { loggedInTrackers ->
             if (loggedInTrackers.isEmpty()) return@flatMapLatest flowOf(emptyMap())
 
             val prefFlows = loggedInTrackers.map { tracker ->
@@ -502,7 +486,7 @@ class AnimeLibraryScreenModel(
     }
 
     suspend fun getNextUnseenEpisode(anime: Anime): Episode? {
-        return getEpisodesByAnimeId.await(anime.id).getNextUnseen(anime, downloadManager)
+        return platform.getNextUnseen(anime, getEpisodesByAnimeId.await(anime.id))
     }
 
     /**
@@ -542,17 +526,11 @@ class AnimeLibraryScreenModel(
             animes.forEach { anime ->
                 val episodes = getNextEpisodes.await(anime.id)
                     .fastFilterNot { episode ->
-                        downloadManager.getQueuedDownloadOrNull(episode.id) != null ||
-                            downloadManager.isEpisodeDownloaded(
-                                episode.name,
-                                episode.scanlator,
-                                anime.title,
-                                anime.source,
-                            )
+                        platform.isQueuedOrDownloaded(anime, episode)
                     }
                     .let { if (amount != null) it.take(amount) else it }
 
-                downloadManager.downloadEpisodes(anime, episodes)
+                platform.downloadEpisodes(anime, episodes)
             }
         }
     }
@@ -564,10 +542,7 @@ class AnimeLibraryScreenModel(
         val animes = state.value.selection.toList()
         screenModelScope.launchNonCancellable {
             animes.forEach { anime ->
-                setSeenStatus.await(
-                    anime = anime.anime,
-                    seen = seen,
-                )
+                platform.setSeenStatus(anime.anime, seen)
             }
         }
         clearSelection()
@@ -585,23 +560,12 @@ class AnimeLibraryScreenModel(
             val animeToDelete = animeList.distinctBy { it.id }
 
             if (deleteFromLibrary) {
-                val toDelete = animeToDelete.map {
-                    it.removeCovers(coverCache)
-                    it.removeBackgrounds(backgroundCache)
-                    AnimeUpdate(
-                        favorite = false,
-                        id = it.id,
-                    )
-                }
-                updateAnime.awaitAll(toDelete)
+                platform.removeFromLibrary(animeToDelete)
             }
 
             if (deleteEpisodes) {
                 animeToDelete.forEach { anime ->
-                    val source = sourceManager.get(anime.source) as? AnimeHttpSource
-                    if (source != null) {
-                        downloadManager.deleteAnime(anime, source)
-                    }
+                    platform.deleteDownloads(anime)
                 }
             }
         }
@@ -868,3 +832,6 @@ class AnimeLibraryScreenModel(
 
 private fun parseCategoryStack(raw: String): List<Long> =
     raw.split(',').mapNotNull { it.trim().toLongOrNull() }
+
+// Id of the local source (source-local is Android only).
+private const val LOCAL_SOURCE_ID = 0L
