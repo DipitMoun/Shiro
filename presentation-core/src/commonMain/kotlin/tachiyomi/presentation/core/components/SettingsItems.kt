@@ -1,6 +1,5 @@
 package tachiyomi.presentation.core.components
 
-import android.view.MotionEvent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -54,7 +53,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
@@ -71,6 +69,7 @@ import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.header
 import tachiyomi.presentation.core.util.collectAsState
+import tachiyomi.presentation.core.util.onPressedChange
 
 object SettingsItemsPaddings {
     val Horizontal = 24.dp
@@ -474,15 +473,7 @@ fun RepeatingIconButton(
     var pressed by remember { mutableStateOf(false) }
 
     IconButton(
-        modifier = modifier.pointerInteropFilter {
-            pressed = when (it.action) {
-                MotionEvent.ACTION_DOWN -> true
-
-                else -> false
-            }
-
-            true
-        },
+        modifier = modifier.onPressedChange { pressed = it },
         onClick = {},
         enabled = enabled,
         interactionSource = interactionSource,

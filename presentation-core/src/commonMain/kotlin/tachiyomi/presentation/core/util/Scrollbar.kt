@@ -31,7 +31,6 @@ package tachiyomi.presentation.core.util
  * Modifiers for regular scrollable list is omitted.
  */
 
-import android.view.ViewConfiguration
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.Orientation
@@ -57,7 +56,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.LayoutDirection
@@ -228,8 +226,7 @@ private fun Modifier.drawScrollbar(
     }
     val atEnd = if (orientation == Orientation.Vertical) isLtr else true
 
-    val context = LocalContext.current
-    val thickness = remember { ViewConfiguration.get(context).scaledScrollBarSize.toFloat() }
+    val thickness = scrollBarThicknessPx()
     val color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.364f)
     Modifier
         .nestedScroll(nestedScrollConnection)
@@ -239,8 +236,8 @@ private fun Modifier.drawScrollbar(
 }
 
 private val FadeOutAnimationSpec = tween<Float>(
-    durationMillis = ViewConfiguration.getScrollBarFadeDuration(),
-    delayMillis = ViewConfiguration.getScrollDefaultDelay(),
+    durationMillis = scrollBarFadeDurationMillis,
+    delayMillis = scrollDefaultDelayMillis,
 )
 
 @Preview(widthDp = 400, heightDp = 400, showBackground = true)

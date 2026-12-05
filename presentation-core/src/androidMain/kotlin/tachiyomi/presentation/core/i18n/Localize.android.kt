@@ -10,24 +10,24 @@ import tachiyomi.core.common.i18n.stringResource
 
 @Composable
 @ReadOnlyComposable
-fun stringResource(resource: StringResource): String {
+actual fun stringResource(resource: StringResource): String {
     return LocalContext.current.stringResource(resource)
 }
 
 @Composable
 @ReadOnlyComposable
-fun stringResource(resource: StringResource, vararg args: Any): String {
+actual fun stringResource(resource: StringResource, vararg args: Any): String {
     return LocalContext.current.stringResource(resource, *args)
 }
 
 @Composable
 @ReadOnlyComposable
-fun pluralStringResource(resource: PluralsResource, count: Int): String {
+actual fun pluralStringResource(resource: PluralsResource, count: Int): String {
     return LocalContext.current.pluralStringResource(resource, count)
 }
 
 @Composable
 @ReadOnlyComposable
-fun pluralStringResource(resource: PluralsResource, count: Int, vararg args: Any): String {
+actual fun pluralStringResource(resource: PluralsResource, count: Int, vararg args: Any): String {
     return LocalContext.current.pluralStringResource(resource, count, *args)
 }
