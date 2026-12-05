@@ -10,13 +10,21 @@ plugins {
 
 kotlin {
     androidTarget()
+    jvm()
 
     applyDefaultHierarchyTemplate()
 
     sourceSets {
         commonMain {
             dependencies {
-                api(libs.moko.core)
+                val moko = libs.moko.core.get()
+                api("${moko.module}:${moko.version}") {
+                    // JVM only: SVG images (batik) and ICU plurals (icu4j), about 20 MB the
+                    // desktop does not download. Android never had them. Plurals on desktop
+                    // need a replacement before shared screens use pluralStringResource.
+                    exclude(group = "com.ibm.icu")
+                    exclude(group = "org.apache.xmlgraphics")
+                }
             }
         }
     }

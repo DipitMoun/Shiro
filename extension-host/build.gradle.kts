@@ -28,28 +28,9 @@ val sourceApiJvm by tasks.registering(Sync::class) {
     into(layout.buildDirectory.dir("generated/source-api-jvm"))
 }
 
-// The pure JVM pieces of core:common that extensions call (GET, awaitSuccess, rateLimit...).
-val coreCommonJvm by tasks.registering(Sync::class) {
-    from("../core/common/src/main/java") {
-        include(
-            "eu/kanade/tachiyomi/network/Requests.kt",
-            "eu/kanade/tachiyomi/network/OkHttpExtensions.kt",
-            "eu/kanade/tachiyomi/network/ProgressResponseBody.kt",
-            "eu/kanade/tachiyomi/network/ProgressListener.kt",
-            "eu/kanade/tachiyomi/network/HttpException.kt",
-            "eu/kanade/tachiyomi/network/interceptor/RateLimitInterceptor.kt",
-            "eu/kanade/tachiyomi/network/interceptor/SpecificHostRateLimitInterceptor.kt",
-            "eu/kanade/tachiyomi/network/interceptor/UserAgentInterceptor.kt",
-            "mihon/core/common/extensions/JsonObject.kt",
-            "tachiyomi/core/common/util/lang/RxCoroutineBridge.kt",
-        )
-    }
-    into(layout.buildDirectory.dir("generated/core-common-jvm"))
-}
 
 sourceSets.main {
     kotlin.srcDir(sourceApiJvm)
-    kotlin.srcDir(coreCommonJvm)
 }
 
 // Generated and copied code: its warnings are not ours to fix here.
@@ -59,6 +40,7 @@ tasks.compileKotlin {
 
 dependencies {
     implementation("de.femtopedia.dex2jar:dex-translator:2.4.39")
+    api(projects.core.common)
     api(libs.okhttp.core)
     implementation(libs.okhttp.brotli)
     api(libs.okio)
