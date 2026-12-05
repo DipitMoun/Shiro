@@ -139,6 +139,35 @@ class AnimeLibraryTest {
     }
 
     @Test
+    fun `progress is saved in milliseconds and marks seen past 85 percent`() = runTest {
+        val id = library.addToLibrary(7L, anime("/a", "Frieren"))
+        library.syncEpisodes(id, listOf(episode("/e1", 1f)))
+        val e1 = library.observeEpisodes(id).first().single()
+
+        library.saveProgress(e1.id, positionMs = 600_000L, durationMs = 1_440_000L)
+        library.observeEpisodes(id).first().single().let {
+            it.lastSecondSeen shouldBe 600_000L
+            it.totalSeconds shouldBe 1_440_000L
+            it.seen shouldBe false
+        }
+
+        library.saveProgress(e1.id, positionMs = 1_300_000L, durationMs = 1_440_000L)
+        library.observeEpisodes(id).first().single().seen shouldBe true
+    }
+
+    @Test
+    fun `starting an episode dates the anime without marking it seen`() = runTest {
+        val id = library.addToLibrary(7L, anime("/a", "Frieren"))
+        library.syncEpisodes(id, listOf(episode("/e1", 1f)))
+        val e1 = library.observeEpisodes(id).first().single()
+
+        library.recordHistory(e1.id, at = 42L)
+
+        library.observeEpisodes(id).first().single().seen shouldBe false
+        library.observeLibrary().first().single().lastSeen shouldBe 42L
+    }
+
+    @Test
     fun `the default category is not listed`() = runTest {
         library.observeCategories().first().shouldBeEmpty()
     }

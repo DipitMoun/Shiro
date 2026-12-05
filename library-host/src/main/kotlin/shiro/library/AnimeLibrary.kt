@@ -21,6 +21,7 @@ import tachiyomi.data.AnimeUpdateStrategyColumnAdapter
 import tachiyomi.data.DateColumnAdapter
 import tachiyomi.data.FetchTypeColumnAdapter
 import tachiyomi.data.MemoColumnAdapter
+import tachiyomi.data.SingleConnectionDriver
 import tachiyomi.data.StringListColumnAdapter
 import tachiyomi.mi.data.AnimeDatabase
 import java.io.Closeable
@@ -56,11 +57,14 @@ data class StoredEpisode(
     val seen: Boolean,
     val dateUpload: Long,
     val sourceOrder: Long,
+    /** Milliseconds, despite the column name (same as Android). */
+    val lastSecondSeen: Long = 0L,
+    val totalSeconds: Long = 0L,
 )
 
 /**
  * The desktop anime library. Same SQLite schema as the Android app (AnimeDatabase from
- * data/src/main/sqldelightanime), so a later backup import or export maps one to one.
+ * data/src/commonMain/sqldelightanime), so a later backup import or export maps one to one.
  */
 class AnimeLibrary private constructor(private val driver: SqlDriver) : Closeable {
 
@@ -203,7 +207,10 @@ class AnimeLibrary private constructor(private val driver: SqlDriver) : Closeabl
     fun observeEpisodes(animeId: Long): Flow<List<StoredEpisode>> =
         db.episodesQueries.getEpisodesByAnimeId(animeId).asFlow().mapToList(Dispatchers.IO).map { rows ->
             rows.sortedBy { it.source_order }.map {
-                StoredEpisode(it._id, it.url, it.name, it.episode_number, it.seen, it.date_upload, it.source_order)
+                StoredEpisode(
+                    it._id, it.url, it.name, it.episode_number, it.seen, it.date_upload, it.source_order,
+                    it.last_second_seen, it.total_seconds,
+                )
             }
         }
 
@@ -257,6 +264,26 @@ class AnimeLibrary private constructor(private val driver: SqlDriver) : Closeabl
     fun markWatched(episodeId: Long, at: Long = System.currentTimeMillis()) = db.transaction {
         setSeen(listOf(episodeId), true)
         db.animehistoryQueries.upsert(episodeId, java.util.Date(at))
+    }
+
+    /** An episode was opened in the built-in player: dates the anime for the "recent" row. */
+    fun recordHistory(episodeId: Long, at: Long = System.currentTimeMillis()) {
+        db.animehistoryQueries.upsert(episodeId, java.util.Date(at))
+    }
+
+    /**
+     * Where the player is, in milliseconds like Android. Past [threshold] of the duration
+     * (Android's default progress preference) the episode counts as seen.
+     */
+    fun saveProgress(episodeId: Long, positionMs: Long, durationMs: Long, threshold: Float = 0.85f) {
+        if (durationMs <= 0L) return
+        val done = positionMs >= durationMs * threshold
+        db.episodesQueries.update(
+            animeId = null, url = null, name = null, scanlator = null, seen = if (done) true else null,
+            bookmark = null, lastSecondSeen = positionMs, totalSeconds = durationMs, episodeNumber = null,
+            sourceOrder = null, dateFetch = null, dateUpload = null, version = null, isSyncing = null,
+            summary = null, previewUrl = null, fillermark = null, memo = null, episodeId = episodeId,
+        )
     }
 
     fun createCategory(name: String): Long = db.transactionWithResult {
