@@ -1,14 +1,24 @@
 package android.app
 
 import android.content.ContextWrapper
-import android.content.MemorySharedPreferences
+import android.content.FileSharedPreferences
 import android.content.SharedPreferences
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
-open class Application(private val root: File = File(System.getProperty("java.io.tmpdir"), "shiro-ext")) : ContextWrapper(null) {
-    private val prefs = java.util.concurrent.ConcurrentHashMap<String, SharedPreferences>()
-    override fun getSharedPreferences(name: String, mode: Int): SharedPreferences = prefs.getOrPut(name) { MemorySharedPreferences() }
+/**
+ * The Application extensions get from Injekt. It extends ContextWrapper as on Android:
+ * extension bytecode calls ContextWrapper methods on it and the verifier checks the type.
+ * Preferences live in `dataDir/prefs/<name>.json`, one store per name.
+ */
+open class Application(private val dataDir: File, private val cacheDir: File) : ContextWrapper(null) {
+    private val prefs = ConcurrentHashMap<String, SharedPreferences>()
+
+    override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
+        prefs.getOrPut(name) { FileSharedPreferences(File(dataDir, "prefs/$name.json")) }
+
     override fun getPackageName() = "app.shiro.desktop"
-    override fun getCacheDir() = File(root, "cache").apply { mkdirs() }
-    override fun getFilesDir() = File(root, "files").apply { mkdirs() }
+    override fun getCacheDir() = cacheDir.apply { mkdirs() }
+    override fun getFilesDir() = File(dataDir, "files").apply { mkdirs() }
+    override fun getApplicationContext() = this
 }
