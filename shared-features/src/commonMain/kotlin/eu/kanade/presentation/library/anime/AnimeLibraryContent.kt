@@ -1,11 +1,11 @@
 package eu.kanade.presentation.library.anime
 
+import tachiyomi.presentation.core.util.isLandscape
 import eu.kanade.presentation.library.components.loadNextAnimeBadge
 import eu.kanade.presentation.library.components.AnimeUpcomingLoader
 import eu.kanade.presentation.library.components.UpcomingWork
 import eu.kanade.presentation.library.components.NextEntryBadge
 import tachiyomi.domain.entries.anime.model.asAnimeCover
-import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -30,7 +30,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import eu.kanade.core.preference.PreferenceMutableState
 import eu.kanade.presentation.library.components.CollectionCard
@@ -51,7 +50,7 @@ import eu.kanade.presentation.library.components.loadAnimeProgress
 import eu.kanade.presentation.library.components.progressPercent
 import eu.kanade.tachiyomi.data.collection.CollectionMetadataManager
 import eu.kanade.tachiyomi.data.collection.CollectionType
-import eu.kanade.tachiyomi.data.telegram.index.TelegramLibraryImporter
+import eu.kanade.tachiyomi.data.collection.TELEGRAM_COLLECTION
 import eu.kanade.tachiyomi.ui.library.anime.AnimeLibraryItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -113,7 +112,7 @@ fun AnimeLibraryContent(
 
     val telegramCategoryIds = remember(categories) {
         categories
-            .filter { it.name.equals(TelegramLibraryImporter.TELEGRAM_CATEGORY, ignoreCase = true) }
+            .filter { it.name.equals(TELEGRAM_COLLECTION, ignoreCase = true) }
             .map { it.id }
     }
     LaunchedEffect(telegramCategoryIds) {
@@ -177,8 +176,7 @@ fun AnimeLibraryContent(
         ?.let { directWorks(it) }
         .orEmpty()
 
-    val configuration = LocalConfiguration.current
-    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val isLandscape = isLandscape()
     val columns by remember(isLandscape) { getColumnsForOrientation(isLandscape) }
 
     // Opening or leaving a collection always starts from the top of the page.
@@ -219,7 +217,7 @@ fun AnimeLibraryContent(
     }
 
     // Next episode of each recent work, and what comes out in the next days.
-    val downloadManager: eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager by injectLazy()
+    val downloadManager: eu.kanade.presentation.library.LibraryPlatform by injectLazy()
     var nextBadges by remember { mutableStateOf<Map<Long, NextEntryBadge>>(emptyMap()) }
     LaunchedEffect(recentWorkKeys) {
         nextBadges = withContext(Dispatchers.IO) {

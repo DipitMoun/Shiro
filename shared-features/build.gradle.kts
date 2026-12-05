@@ -43,6 +43,9 @@ kotlin {
                 implementation(composeLibs.ui.tooling.preview)
                 implementation(composeLibs.ui.util)
 
+                implementation(composeLibs.activity)
+                implementation(aniyomilibs.ffmpeg.kit)
+
                 implementation(project.dependencies.platform(libs.coil.bom))
                 implementation(libs.coil.compose)
             }

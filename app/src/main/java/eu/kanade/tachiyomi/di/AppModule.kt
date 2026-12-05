@@ -312,8 +312,13 @@ class AppModule(val app: Application) : InjektModule {
         addSingletonFactory { TorrentServerUtils(get(), get()) } // Telegram TDLib
         addSingletonFactory { TelegramSessionStorage(app) }
         addSingletonFactory { TelegramPreferences(app) }
-        addSingletonFactory { CollectionMetadataManager(app) }
+        addSingletonFactory {
+            CollectionMetadataManager(app.filesDir) { app.resources.openRawResource(eu.kanade.tachiyomi.R.drawable.telegram_baniere) }
+        }
         addSingletonFactory { CollectionBootstrap() }
+        addSingletonFactory<eu.kanade.presentation.library.LibraryPlatform> {
+            eu.kanade.tachiyomi.ui.library.AndroidLibraryPlatform()
+        }
         addSingletonFactory { TelegramAuthManager(app, get()) }
         addSingletonFactory { TelegramChannelScraper(get()) }
         addSingletonFactory { TelegramDownloader(get()) }

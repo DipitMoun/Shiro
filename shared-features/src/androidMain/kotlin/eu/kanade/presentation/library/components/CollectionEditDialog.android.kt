@@ -1,5 +1,6 @@
 package eu.kanade.presentation.library.components
 
+import eu.kanade.tachiyomi.data.collection.PickedBanner
 import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -64,11 +65,11 @@ private const val MAX_GIF_SECONDS = 15f
 private const val MIN_GIF_SECONDS = 1f
 
 @Composable
-fun CollectionEditDialog(
+actual fun CollectionEditDialog(
     initialBannerModel: Any?,
     initialDescription: String,
     onDismiss: () -> Unit,
-    onSave: (bannerUri: Uri?, removeBanner: Boolean, description: String) -> Unit,
+    onSave: (banner: PickedBanner?, removeBanner: Boolean, description: String) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -218,7 +219,7 @@ fun CollectionEditDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onSave(pickedUri, removeBanner, description) },
+                onClick = { onSave(pickedUri?.let { context.pickedBanner(it) }, removeBanner, description) },
                 enabled = !gifBusy,
             ) {
                 Text("Sauvegarder")
@@ -440,4 +441,18 @@ private suspend fun createGif(
 private fun formatSeconds(seconds: Float): String {
     val total = seconds.coerceAtLeast(0f).toInt()
     return "%d:%02d".format(Locale.US, total / 60, total % 60)
+}
+
+private fun Context.pickedBanner(uri: Uri): PickedBanner {
+    val mime = contentResolver.getType(uri)
+    val ext = when {
+        mime == "image/jpeg" -> "jpg"
+        mime != null -> mime.substringAfterLast('/')
+        else ->
+            uri.lastPathSegment
+                ?.substringAfterLast('.', "")
+                ?.takeIf { it.isNotBlank() }
+                ?: "jpg"
+    }
+    return PickedBanner(ext) { contentResolver.openInputStream(uri) }
 }

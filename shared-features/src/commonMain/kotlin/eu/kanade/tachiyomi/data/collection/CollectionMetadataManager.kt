@@ -1,14 +1,12 @@
 package eu.kanade.tachiyomi.data.collection
 
-import android.content.Context
-import android.net.Uri
-import eu.kanade.tachiyomi.R
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import logcat.LogPriority
-import tachiyomi.core.common.util.system.logcat
+import tachiyomi.core.common.util.system.LogLevel
+import tachiyomi.core.common.util.system.log
 import java.io.File
+import java.io.InputStream
 
 /**
  * Library a collection belongs to.
@@ -40,8 +38,21 @@ data class CollectionMetadata(
         get() = CollectionType.fromKey(type)
 }
 
-class CollectionMetadataManager(private val context: Context) {
-    private val file = File(context.filesDir, "collection_metadata.json")
+/** Name of the collection the Telegram import fills. */
+const val TELEGRAM_COLLECTION = "Telegram"
+
+/** A banner picked by the user: its file extension and a way to read it. */
+class PickedBanner(val extension: String, val open: () -> InputStream?)
+
+/**
+ * @param filesDir where the metadata file and the banners live.
+ * @param telegramBanner opens the default banner of the Telegram collection.
+ */
+class CollectionMetadataManager(
+    private val filesDir: File,
+    private val telegramBanner: () -> InputStream,
+) {
+    private val file = File(filesDir, "collection_metadata.json")
     private val json = Json {
         ignoreUnknownKeys = true
         prettyPrint = true
@@ -106,11 +117,11 @@ class CollectionMetadataManager(private val context: Context) {
         if (hasCustomBanner) return
 
         val bannerPath = runCatching {
-            val dir = File(context.filesDir, "banners").apply { mkdirs() }
+            val dir = File(filesDir, "banners").apply { mkdirs() }
             val target = File(dir, TELEGRAM_BANNER_FILE)
             if (!target.isFile || target.length() == 0L) {
                 val temp = File(dir, "$TELEGRAM_BANNER_FILE.tmp")
-                context.resources.openRawResource(R.drawable.telegram_baniere).use { input ->
+                telegramBanner().use { input ->
                     temp.outputStream().use { output -> input.copyTo(output) }
                 }
                 if (!temp.renameTo(target)) {
@@ -120,7 +131,7 @@ class CollectionMetadataManager(private val context: Context) {
             }
             target.absolutePath
         }.getOrElse {
-            logcat(LogPriority.WARN, it) { "Bannière Telegram par défaut indisponible" }
+            log(LogLevel.WARN, it) { "Bannière Telegram par défaut indisponible" }
             return
         }
 
@@ -133,23 +144,14 @@ class CollectionMetadataManager(private val context: Context) {
         )
     }
 
-    fun saveBannerFile(type: CollectionType, categoryId: Long, sourceUri: Uri): String? {
+    fun saveBannerFile(type: CollectionType, categoryId: Long, banner: PickedBanner): String? {
         return runCatching {
-            val dir = File(context.filesDir, "banners").apply { mkdirs() }
-            val mime = context.contentResolver.getType(sourceUri)
-            val ext = when {
-                mime == "image/jpeg" -> "jpg"
-                mime != null -> mime.substringAfterLast('/')
-                else ->
-                    sourceUri.lastPathSegment
-                        ?.substringAfterLast('.', "")
-                        ?.takeIf { it.isNotBlank() }
-                        ?: "jpg"
-            }
+            val dir = File(filesDir, "banners").apply { mkdirs() }
+            val ext = banner.extension.ifBlank { "jpg" }
             val target = File(dir, "${type.key}_$categoryId.$ext")
             val temp = File(dir, "${target.name}.tmp")
 
-            val copied = context.contentResolver.openInputStream(sourceUri)?.use { input ->
+            val copied = banner.open()?.use { input ->
                 temp.outputStream().use { output -> input.copyTo(output) }
                 true
             } ?: false
@@ -196,7 +198,7 @@ class CollectionMetadataManager(private val context: Context) {
             ?.takeIf { it.isNotEmpty() }
             ?.let { bytes ->
                 runCatching {
-                    val dir = File(context.filesDir, "banners").apply { mkdirs() }
+                    val dir = File(filesDir, "banners").apply { mkdirs() }
                     val ext = bannerExtension?.takeIf { it.isNotBlank() } ?: "jpg"
                     val target = File(dir, "${type.key}_$categoryId.$ext")
                     dir.listFiles { file -> file.name.startsWith("${type.key}_$categoryId.") }
@@ -204,7 +206,7 @@ class CollectionMetadataManager(private val context: Context) {
                     target.writeBytes(bytes)
                     target.absolutePath
                 }.onFailure {
-                    logcat(LogPriority.WARN, it) { "Bannière de collection non restaurée" }
+                    log(LogLevel.WARN, it) { "Bannière de collection non restaurée" }
                 }.getOrNull()
             }
 

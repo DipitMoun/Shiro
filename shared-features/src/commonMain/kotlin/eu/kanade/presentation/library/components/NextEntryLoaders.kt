@@ -1,8 +1,7 @@
 package eu.kanade.presentation.library.components
 
 import eu.kanade.tachiyomi.animesource.model.SAnime
-import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager
-import eu.kanade.tachiyomi.data.download.manga.MangaDownloadManager
+import eu.kanade.presentation.library.LibraryPlatform
 import eu.kanade.tachiyomi.ui.browse.catalog.AiringEvent
 import eu.kanade.tachiyomi.ui.browse.catalog.CatalogRepository
 import eu.kanade.tachiyomi.ui.browse.catalog.CatalogType
@@ -26,7 +25,7 @@ private fun numberLabel(prefix: String, number: Double): String =
 suspend fun loadNextAnimeBadge(
     item: AnimeLibraryItem,
     getEpisodes: GetEpisodesByAnimeId,
-    downloads: AnimeDownloadManager,
+    downloads: LibraryPlatform,
 ): NextEntryBadge? {
     val anime = item.libraryAnime.anime
     val next = getEpisodes.await(anime.id)
@@ -44,7 +43,7 @@ suspend fun loadNextAnimeBadge(
 suspend fun loadNextMangaBadge(
     item: MangaLibraryItem,
     getChapters: GetChaptersByMangaId,
-    downloads: MangaDownloadManager,
+    downloads: LibraryPlatform,
 ): NextEntryBadge? {
     val manga = item.libraryManga.manga
     val next = getChapters.await(manga.id)
@@ -116,8 +115,7 @@ class AnimeUpcomingLoader(
 
     /** AniList id kept in the catalogue entry of a multi-source work (the common case). */
     private suspend fun catalogAniListId(anime: Anime): Int? {
-        if (anime.source != eu.kanade.tachiyomi.data.multisource.MultiSourceAnimeSource.ID) return null
-        val id = runCatching { Injekt.get<eu.kanade.tachiyomi.data.multisource.MultiSourceWorkStore>().get(anime.url)?.id }
+        val id = runCatching { Injekt.get<LibraryPlatform>().multiSourceCatalogId(anime) }
             .getOrNull() ?: return null
         return when {
             id.startsWith("anilist:") -> id.removePrefix("anilist:").toIntOrNull()

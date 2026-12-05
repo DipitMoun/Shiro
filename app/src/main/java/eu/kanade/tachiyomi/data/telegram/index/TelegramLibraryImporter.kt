@@ -698,7 +698,7 @@ class TelegramLibraryImporter(
 
     companion object {
         const val UNKNOWN_SLUG = "__unknown__"
-        const val TELEGRAM_CATEGORY = "Telegram"
+        const val TELEGRAM_CATEGORY = eu.kanade.tachiyomi.data.collection.TELEGRAM_COLLECTION
         private const val DAY_MS = 24L * 60 * 60 * 1000
     }
 }

@@ -1,9 +1,9 @@
 package eu.kanade.presentation.library.manga
 
+import tachiyomi.presentation.core.util.isLandscape
 import eu.kanade.presentation.library.components.loadNextMangaBadge
 import eu.kanade.presentation.library.components.NextEntryBadge
 import tachiyomi.domain.entries.manga.model.asMangaCover
-import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -27,7 +27,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import eu.kanade.core.preference.PreferenceMutableState
 import eu.kanade.presentation.library.components.CollectionCard
@@ -148,8 +147,7 @@ fun MangaLibraryContent(
         ?.let { directWorks(it) }
         .orEmpty()
 
-    val configuration = LocalConfiguration.current
-    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val isLandscape = isLandscape()
     val columns by remember(isLandscape) { getColumnsForOrientation(isLandscape) }
 
     // Opening or leaving a collection always starts from the top of the page.
@@ -178,7 +176,7 @@ fun MangaLibraryContent(
 
     // Next chapter of each recent work.
     val getChapters: tachiyomi.domain.items.chapter.interactor.GetChaptersByMangaId by injectLazy()
-    val downloadManager: eu.kanade.tachiyomi.data.download.manga.MangaDownloadManager by injectLazy()
+    val downloadManager: eu.kanade.presentation.library.LibraryPlatform by injectLazy()
     var nextBadges by remember { mutableStateOf<Map<Long, NextEntryBadge>>(emptyMap()) }
     val recentMangaKeys = recentWorks.map { it.libraryManga.manga.id to it.libraryManga.lastRead }
     LaunchedEffect(recentMangaKeys) {
