@@ -15,7 +15,7 @@ import tachiyomi.domain.category.model.Category
 import tachiyomi.presentation.core.components.material.TabText
 
 @Composable
-internal fun LibraryTabs(
+fun LibraryTabs(
     categories: List<Category>,
     pagerState: PagerState,
     getNumberOfItemsForCategory: (Category) -> Int?,

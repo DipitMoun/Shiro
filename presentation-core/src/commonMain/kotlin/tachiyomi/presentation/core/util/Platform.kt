@@ -14,7 +14,7 @@ internal expect val scrollDefaultDelayMillis: Int
 internal expect fun scrollBarThicknessPx(): Float
 
 @Composable
-internal expect fun isLandscape(): Boolean
+expect fun isLandscape(): Boolean
 
 /** System back (Android back gesture, Escape on desktop). */
 @Composable

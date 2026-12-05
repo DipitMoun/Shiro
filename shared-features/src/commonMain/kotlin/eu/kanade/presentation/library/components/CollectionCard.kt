@@ -25,7 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
+import eu.kanade.presentation.util.RemoteImage
 import eu.kanade.presentation.entries.components.ItemCover
 
 /**
@@ -70,7 +70,7 @@ fun CollectionCard(
             if (!showMosaic) {
                 val coverModel: Any? = bannerModel ?: covers.firstOrNull()
                 if (coverModel != null) {
-                    AsyncImage(
+                    RemoteImage(
                         model = coverModel,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
@@ -151,7 +151,7 @@ private fun MosaicCell(
             .clickable(onClick = onClick),
     ) {
         if (imageModel !is String || imageModel.isNotBlank()) {
-            AsyncImage(
+            RemoteImage(
                 model = imageModel,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,

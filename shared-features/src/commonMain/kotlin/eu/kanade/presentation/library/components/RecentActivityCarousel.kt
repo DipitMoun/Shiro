@@ -45,15 +45,14 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
+import eu.kanade.presentation.util.RemoteImage
 import eu.kanade.presentation.entries.components.ItemCover
-import eu.kanade.tachiyomi.R
+import eu.kanade.presentation.util.shiroLogoPainter
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -179,7 +178,7 @@ private fun RecentWorkCard(
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
             if (work.coverModel != null || !work.coverUrl.isNullOrBlank()) {
-                AsyncImage(
+                RemoteImage(
                     model = work.coverModel ?: work.coverUrl,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
@@ -250,7 +249,7 @@ private fun RecentCollectionCard(coll: RecentCollection, onClick: () -> Unit) {
             contentAlignment = Alignment.Center,
         ) {
             if (coll.bannerModel != null) {
-                AsyncImage(
+                RemoteImage(
                     model = coll.bannerModel,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
@@ -279,7 +278,7 @@ fun DefaultEntryArtwork(
     tint: Color? = null,
 ) {
     Image(
-        painter = painterResource(R.drawable.ic_launcher_foreground),
+        painter = shiroLogoPainter(),
         contentDescription = null,
         contentScale = ContentScale.Fit,
         colorFilter = tint?.let { androidx.compose.ui.graphics.ColorFilter.tint(it) },

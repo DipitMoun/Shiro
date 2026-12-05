@@ -1,11 +1,11 @@
 package eu.kanade.domain.source.service
 
 import eu.kanade.domain.source.interactor.SetMigrateSorting
-import eu.kanade.tachiyomi.util.system.LocaleHelper
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.getEnum
 import tachiyomi.domain.library.model.LibraryDisplayMode
+import java.util.Locale
 
 class SourcePreferences(
     private val preferenceStore: PreferenceStore,
@@ -22,7 +22,7 @@ class SourcePreferences(
 
     fun enabledLanguages() = preferenceStore.getStringSet(
         "source_languages",
-        LocaleHelper.getDefaultEnabledLanguages(),
+        defaultEnabledLanguages(),
     )
 
     fun showNsfwSource() = preferenceStore.getBoolean("show_nsfw_source", true)
@@ -126,3 +126,6 @@ class SourcePreferences(
     }
     // SY <--
 }
+
+/** Languages enabled until the user picks some: all, English and the system language. */
+fun defaultEnabledLanguages(): Set<String> = setOf("all", "en", Locale.getDefault().language)

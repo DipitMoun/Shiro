@@ -1,6 +1,6 @@
-package eu.kanade.presentation.library.manga
+package eu.kanade.presentation.library.anime
 
-import android.content.res.Configuration
+import tachiyomi.presentation.core.util.isLandscape
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,32 +16,31 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import eu.kanade.core.preference.PreferenceMutableState
 import eu.kanade.presentation.library.components.GlobalSearchItem
-import eu.kanade.tachiyomi.ui.library.manga.MangaLibraryItem
-import tachiyomi.domain.library.manga.LibraryManga
+import eu.kanade.tachiyomi.ui.library.anime.AnimeLibraryItem
+import tachiyomi.domain.library.anime.LibraryAnime
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.util.plus
 
 @Composable
-fun MangaLibraryPager(
+fun AnimeLibraryPager(
     state: PagerState,
     contentPadding: PaddingValues,
     hasActiveFilters: Boolean,
-    selectedManga: List<LibraryManga>,
+    selectedAnime: List<LibraryAnime>,
     searchQuery: String?,
     onGlobalSearchClicked: () -> Unit,
     getDisplayMode: (Int) -> PreferenceMutableState<LibraryDisplayMode>,
     getColumnsForOrientation: (Boolean) -> PreferenceMutableState<Int>,
-    getLibraryForPage: (Int) -> List<MangaLibraryItem>,
-    onClickManga: (LibraryManga) -> Unit,
-    onLongClickManga: (LibraryManga) -> Unit,
-    onClickContinueReading: ((LibraryManga) -> Unit)?,
+    getLibraryForPage: (Int) -> List<AnimeLibraryItem>,
+    onClickAnime: (LibraryAnime) -> Unit,
+    onLongClickAnime: (LibraryAnime) -> Unit,
+    onClickContinueWatching: ((LibraryAnime) -> Unit)?,
 ) {
     BoxWithConstraints {
         val density = LocalDensity.current
@@ -69,50 +68,49 @@ fun MangaLibraryPager(
             }
 
             val displayMode by getDisplayMode(page)
-            val configuration = LocalConfiguration.current
-            val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            val isLandscape = isLandscape()
             val columns by remember(isLandscape) { getColumnsForOrientation(isLandscape) }
 
             when (displayMode) {
                 LibraryDisplayMode.List -> {
-                    MangaLibraryList(
+                    AnimeLibraryList(
                         items = library,
                         entries = columns,
                         containerHeight = containerHeightPx,
                         contentPadding = contentPadding,
-                        selection = selectedManga,
-                        onClick = onClickManga,
-                        onLongClick = onLongClickManga,
-                        onClickContinueReading = onClickContinueReading,
+                        selection = selectedAnime,
+                        onClick = onClickAnime,
+                        onClickContinueWatching = onClickContinueWatching,
+                        onLongClick = onLongClickAnime,
                         searchQuery = searchQuery,
                         onGlobalSearchClicked = onGlobalSearchClicked,
                     )
                 }
 
                 LibraryDisplayMode.CompactGrid, LibraryDisplayMode.CoverOnlyGrid -> {
-                    MangaLibraryCompactGrid(
+                    AnimeLibraryCompactGrid(
                         items = library,
                         showTitle = displayMode is LibraryDisplayMode.CompactGrid,
                         columns = columns,
                         contentPadding = contentPadding,
-                        selection = selectedManga,
-                        onClick = onClickManga,
-                        onLongClick = onLongClickManga,
-                        onClickContinueReading = onClickContinueReading,
+                        selection = selectedAnime,
+                        onClick = onClickAnime,
+                        onClickContinueWatching = onClickContinueWatching,
+                        onLongClick = onLongClickAnime,
                         searchQuery = searchQuery,
                         onGlobalSearchClicked = onGlobalSearchClicked,
                     )
                 }
 
                 LibraryDisplayMode.ComfortableGrid -> {
-                    MangaLibraryComfortableGrid(
+                    AnimeLibraryComfortableGrid(
                         items = library,
                         columns = columns,
                         contentPadding = contentPadding,
-                        selection = selectedManga,
-                        onClick = onClickManga,
-                        onLongClick = onLongClickManga,
-                        onClickContinueReading = onClickContinueReading,
+                        selection = selectedAnime,
+                        onClick = onClickAnime,
+                        onLongClick = onLongClickAnime,
+                        onClickContinueWatching = onClickContinueWatching,
                         searchQuery = searchQuery,
                         onGlobalSearchClicked = onGlobalSearchClicked,
                     )

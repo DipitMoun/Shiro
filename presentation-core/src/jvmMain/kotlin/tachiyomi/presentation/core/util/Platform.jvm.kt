@@ -17,7 +17,7 @@ internal actual fun scrollBarThicknessPx(): Float = with(LocalDensity.current) {
 
 // Desktop windows are laid out like a landscape tablet.
 @Composable
-internal actual fun isLandscape(): Boolean = true
+actual fun isLandscape(): Boolean = true
 
 // No system back on desktop yet: sheets close with their own controls. Escape gets wired to
 // this when the shared screens arrive in the desktop app.

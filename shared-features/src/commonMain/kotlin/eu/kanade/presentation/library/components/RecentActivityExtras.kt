@@ -46,7 +46,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
+import eu.kanade.presentation.util.RemoteImage
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
@@ -82,7 +82,7 @@ data class UpcomingWork(
 private val dayFormatter = DateTimeFormatter.ofPattern("EEEE d MMMM 'à' HH:mm", Locale.FRENCH)
 
 /** "42 min", "19 h", "Demain", "J‑3": how long until [airingAtSeconds], as short as it can be. */
-internal fun countdownLabel(airingAtSeconds: Long, now: ZonedDateTime = ZonedDateTime.now()): String {
+fun countdownLabel(airingAtSeconds: Long, now: ZonedDateTime = ZonedDateTime.now()): String {
     val at = Instant.ofEpochSecond(airingAtSeconds).atZone(now.zone)
     val minutes = Duration.between(now, at).toMinutes()
     if (minutes < 0) return "Sorti"
@@ -94,13 +94,13 @@ internal fun countdownLabel(airingAtSeconds: Long, now: ZonedDateTime = ZonedDat
     }
 }
 
-internal fun airingDayLabel(airingAtSeconds: Long, zone: ZoneId = ZoneId.systemDefault()): String =
+fun airingDayLabel(airingAtSeconds: Long, zone: ZoneId = ZoneId.systemDefault()): String =
     Instant.ofEpochSecond(airingAtSeconds).atZone(zone).format(dayFormatter).replaceFirstChar { it.uppercase() }
 
 private val shortDay = DateTimeFormatter.ofPattern("EEE", Locale.FRENCH)
 
 /** "Ép. 11 · Demain 19:30", "Ch. 313 · vers Lun": what comes out and when, on one short line. */
-internal fun releaseLabel(
+fun releaseLabel(
     airingAtSeconds: Long,
     prefix: String,
     number: Int,
@@ -127,7 +127,7 @@ internal fun releaseLabel(
 }
 
 /** How far along the wait is: 0 a week before, 1 at the moment it comes out. Never fully empty. */
-internal fun ringProgress(airingAtSeconds: Long, nowSeconds: Long = System.currentTimeMillis() / 1000L, windowDays: Int = 7): Float {
+fun ringProgress(airingAtSeconds: Long, nowSeconds: Long = System.currentTimeMillis() / 1000L, windowDays: Int = 7): Float {
     val window = windowDays * 24f * 3600f
     val remaining = (airingAtSeconds - nowSeconds).coerceAtLeast(0L)
     return (1f - remaining / window).coerceIn(0.04f, 1f)
@@ -139,7 +139,7 @@ internal fun ringProgress(airingAtSeconds: Long, nowSeconds: Long = System.curre
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun UpcomingCircleCard(
+fun UpcomingCircleCard(
     work: UpcomingWork,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
@@ -168,7 +168,7 @@ internal fun UpcomingCircleCard(
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             ) {
                 if (work.coverModel != null) {
-                    AsyncImage(
+                    RemoteImage(
                         model = work.coverModel,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
@@ -198,7 +198,7 @@ internal fun UpcomingCircleCard(
 
 /** Slim vertical label that separates what to watch now from what is coming. */
 @Composable
-internal fun UpcomingDivider() {
+fun UpcomingDivider() {
     Box(
         modifier = Modifier
             .width(22.dp)
@@ -229,7 +229,7 @@ internal fun UpcomingDivider() {
 
 /** Small tag on the poster: number of the next episode or chapter, a dot when it is new. */
 @Composable
-internal fun NextEntryTag(badge: NextEntryBadge, modifier: Modifier = Modifier) {
+fun NextEntryTag(badge: NextEntryBadge, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(6.dp))
@@ -256,7 +256,7 @@ internal fun NextEntryTag(badge: NextEntryBadge, modifier: Modifier = Modifier) 
 /** Long-press details of a card of the carousel. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun RecentCardSheet(
+fun RecentCardSheet(
     title: String,
     detail: String,
     onDismiss: () -> Unit,

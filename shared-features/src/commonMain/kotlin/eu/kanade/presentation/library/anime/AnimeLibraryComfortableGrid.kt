@@ -1,4 +1,4 @@
-package eu.kanade.presentation.library.manga
+package eu.kanade.presentation.library.anime
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,19 +12,19 @@ import eu.kanade.presentation.library.components.LanguageBadge
 import eu.kanade.presentation.library.components.LazyLibraryGrid
 import eu.kanade.presentation.library.components.UnviewedBadge
 import eu.kanade.presentation.library.components.globalSearchItem
-import eu.kanade.tachiyomi.ui.library.manga.MangaLibraryItem
-import tachiyomi.domain.entries.manga.model.MangaCover
-import tachiyomi.domain.library.manga.LibraryManga
+import eu.kanade.tachiyomi.ui.library.anime.AnimeLibraryItem
+import tachiyomi.domain.entries.anime.model.AnimeCover
+import tachiyomi.domain.library.anime.LibraryAnime
 
 @Composable
-internal fun MangaLibraryComfortableGrid(
-    items: List<MangaLibraryItem>,
+fun AnimeLibraryComfortableGrid(
+    items: List<AnimeLibraryItem>,
     columns: Int,
     contentPadding: PaddingValues,
-    selection: List<LibraryManga>,
-    onClick: (LibraryManga) -> Unit,
-    onLongClick: (LibraryManga) -> Unit,
-    onClickContinueReading: ((LibraryManga) -> Unit)?,
+    selection: List<LibraryAnime>,
+    onClick: (LibraryAnime) -> Unit,
+    onLongClick: (LibraryAnime) -> Unit,
+    onClickContinueWatching: ((LibraryAnime) -> Unit)?,
     searchQuery: String?,
     onGlobalSearchClicked: () -> Unit,
 ) {
@@ -37,22 +37,22 @@ internal fun MangaLibraryComfortableGrid(
 
         items(
             items = items,
-            contentType = { "manga_library_comfortable_grid_item" },
+            contentType = { "anime_library_comfortable_grid_item" },
         ) { libraryItem ->
-            val manga = libraryItem.libraryManga.manga
+            val anime = libraryItem.libraryAnime.anime
             EntryComfortableGridItem(
-                isSelected = selection.fastAny { it.id == libraryItem.libraryManga.id },
-                title = manga.title,
-                coverData = MangaCover(
-                    mangaId = manga.id,
-                    sourceId = manga.source,
-                    isMangaFavorite = manga.favorite,
-                    url = manga.thumbnailUrl,
-                    lastModified = manga.coverLastModified,
+                isSelected = selection.fastAny { it.id == libraryItem.libraryAnime.id },
+                title = anime.title,
+                coverData = AnimeCover(
+                    animeId = anime.id,
+                    sourceId = anime.source,
+                    isAnimeFavorite = anime.favorite,
+                    url = anime.thumbnailUrl,
+                    lastModified = anime.coverLastModified,
                 ),
                 coverBadgeStart = {
                     DownloadsBadge(count = libraryItem.downloadCount)
-                    UnviewedBadge(count = libraryItem.unreadCount)
+                    UnviewedBadge(count = libraryItem.unseenCount)
                 },
                 coverBadgeEnd = {
                     LanguageBadge(
@@ -60,10 +60,10 @@ internal fun MangaLibraryComfortableGrid(
                         sourceLanguage = libraryItem.sourceLanguage,
                     )
                 },
-                onLongClick = { onLongClick(libraryItem.libraryManga) },
-                onClick = { onClick(libraryItem.libraryManga) },
-                onClickContinueViewing = if (onClickContinueReading != null && libraryItem.unreadCount > 0) {
-                    { onClickContinueReading(libraryItem.libraryManga) }
+                onLongClick = { onLongClick(libraryItem.libraryAnime) },
+                onClick = { onClick(libraryItem.libraryAnime) },
+                onClickContinueViewing = if (onClickContinueWatching != null && libraryItem.libraryAnime.unseenCount > 0) {
+                    { onClickContinueWatching(libraryItem.libraryAnime) }
                 } else {
                     null
                 },

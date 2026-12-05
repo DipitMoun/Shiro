@@ -1,17 +1,16 @@
-package eu.kanade.tachiyomi.source.anime
+package eu.kanade.tachiyomi.source.manga
 
 import eu.kanade.domain.source.service.SourcePreferences
-import eu.kanade.tachiyomi.animesource.AnimeSource
-import tachiyomi.domain.source.anime.model.StubAnimeSource
-import tachiyomi.source.local.entries.anime.isLocal
+import eu.kanade.tachiyomi.source.MangaSource
+import tachiyomi.domain.source.manga.model.StubMangaSource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
-fun AnimeSource.getPreferenceKey(): String = "source_$id"
+fun MangaSource.getPreferenceKey(): String = "source_$id"
 
-fun AnimeSource.toStubSource(): StubAnimeSource = StubAnimeSource(id = id, lang = lang, name = name)
+fun MangaSource.toStubSource(): StubMangaSource = StubMangaSource(id = id, lang = lang, name = name)
 
-fun AnimeSource.getNameForAnimeInfo(): String {
+fun MangaSource.getNameForMangaInfo(): String {
     val preferences = Injekt.get<SourcePreferences>()
     val enabledLanguages = preferences.enabledLanguages().get()
         .filterNot { it in listOf("all", "other") }
@@ -26,4 +25,7 @@ fun AnimeSource.getNameForAnimeInfo(): String {
     }
 }
 
-fun AnimeSource.isLocalOrStub(): Boolean = isLocal() || this is StubAnimeSource
+fun MangaSource.isLocalOrStub(): Boolean = id == LOCAL_SOURCE_ID || this is StubMangaSource
+
+// LocalAnimeSource.ID and LocalMangaSource.ID (source-local is Android only).
+private const val LOCAL_SOURCE_ID = 0L

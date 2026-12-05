@@ -19,12 +19,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
-import eu.kanade.tachiyomi.R
+import eu.kanade.presentation.util.RemoteImage
+import eu.kanade.presentation.util.shiroLogoPainter
 import java.io.File
 
 @Composable
@@ -47,7 +46,7 @@ fun CollectionDetailHeader(
             .height(220.dp),
     ) {
         if (bannerModel != null) {
-            AsyncImage(
+            RemoteImage(
                 model = bannerModel,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
@@ -61,7 +60,7 @@ fun CollectionDetailHeader(
                 contentAlignment = Alignment.Center,
             ) {
                 Image(
-                    painter = painterResource(R.drawable.ic_launcher_foreground),
+                    painter = shiroLogoPainter(),
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
