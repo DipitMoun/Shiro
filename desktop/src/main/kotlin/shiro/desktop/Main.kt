@@ -13,6 +13,7 @@ import androidx.compose.ui.window.rememberWindowState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -21,7 +22,9 @@ import shiro.desktop.platform.DesktopLogSink
 import shiro.desktop.platform.DesktopSocialNotifier
 import shiro.desktop.platform.EmptyLibraryWorks
 import shiro.desktop.platform.FileKeyValueStores
+import shiro.desktop.anime.Covers
 import shiro.desktop.social.DesktopSocial
+import shiro.extensions.ExtensionHost
 import shiro.desktop.ui.Place
 import shiro.desktop.ui.ShiroApp
 import shiro.desktop.ui.ShiroLogo
@@ -102,7 +105,16 @@ fun main() {
         ),
         library = EmptyLibraryWorks,
     )
-    social.start(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    social.start(appScope)
+
+    val extensions = ExtensionHost(File(dirs.dataDir, "extensions"), File(dirs.cacheDir, "extensions"))
+    val covers = Covers(dirs.cacheDir, extensions.network.client)
+    appScope.launch { extensions.loadInstalled() }
+
+    // The usual size, shrunk to the free screen area: at 150 % scaling a 720 dp window is taller than a laptop screen.
+    val screen = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
+    val fitted = minOf(1100, screen.width - 40).dp to minOf(720, screen.height - 40).dp
 
     application {
         Window(
@@ -112,7 +124,7 @@ fun main() {
             },
             title = "Shiro",
             icon = ShiroLogo,
-            state = rememberWindowState(width = 1100.dp, height = 720.dp),
+            state = rememberWindowState(width = fitted.first, height = fitted.second),
         ) {
             window.minimumSize = Dimension(900, 600)
             DisposableEffect(window) {
@@ -129,7 +141,7 @@ fun main() {
                 onDispose { window.removeWindowFocusListener(listener) }
             }
             var update by remember { mutableStateOf<UpdateResult?>(null) }
-            var place by remember { mutableStateOf(Place.Messages) }
+            var place by remember { mutableStateOf(Place.Anime) }
             var openRoomId by remember { mutableStateOf<String?>(null) }
             LaunchedEffect(Unit) {
                 update = withContext(Dispatchers.IO) { updateChecker.check() }
@@ -138,6 +150,8 @@ fun main() {
             ShiroTheme {
                 ShiroApp(
                     social = social,
+                    extensions = extensions,
+                    covers = covers,
                     update = update,
                     place = place,
                     onPlace = { place = it },

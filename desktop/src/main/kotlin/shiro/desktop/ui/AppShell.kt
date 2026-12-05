@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -36,20 +37,26 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.kanade.tachiyomi.data.social.matrix.SocialSessionState
+import shiro.desktop.anime.AnimeScreen
+import shiro.desktop.anime.Covers
 import shiro.desktop.social.DesktopSocial
+import shiro.extensions.ExtensionHost
 import shiro.desktop.update.UpdateResult
 
 enum class Place(val label: String, val icon: ImageVector) {
+    Anime("Anime", Icons.Filled.PlayArrow),
     Messages("Messages", Icons.Filled.Email),
     Friends("Amis", Icons.Filled.Person),
     Activity("Activité", Icons.Filled.Notifications),
     Settings("Réglages", Icons.Filled.Settings),
 }
 
-/** Everything the window shows: sign-in, or the rail and the open place. */
+/** Everything the window shows: the rail and the open place. Social places ask for sign-in; anime does not. */
 @Composable
 fun ShiroApp(
     social: DesktopSocial,
+    extensions: ExtensionHost,
+    covers: Covers,
     update: UpdateResult?,
     place: Place,
     onPlace: (Place) -> Unit,
@@ -63,27 +70,29 @@ fun ShiroApp(
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize()) {
             if (update is UpdateResult.Available) UpdateBanner(update, openBrowser)
-            when (val current = state) {
-                is SocialSessionState.Authenticated -> {
-                    val account = current.account
-                    val names = rememberNames(social, account.userId, account.displayName)
-                    Row(Modifier.fillMaxSize()) {
-                        Rail(place, onPlace, friendBadge = invites.size)
-                        Box(Modifier.width(1.dp).fillMaxHeight().background(ShiroPalette.InkLine))
-                        Box(Modifier.weight(1f).fillMaxHeight()) {
+            Row(Modifier.fillMaxSize()) {
+                val signedIn = state as? SocialSessionState.Authenticated
+                Rail(place, onPlace, friendBadge = if (signedIn != null) invites.size else 0)
+                Box(Modifier.width(1.dp).fillMaxHeight().background(ShiroPalette.InkLine))
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    when {
+                        place == Place.Anime -> AnimeScreen(extensions, covers, openBrowser)
+                        signedIn != null -> {
+                            val account = signedIn.account
+                            val names = rememberNames(social, account.userId, account.displayName)
                             when (place) {
                                 Place.Messages -> MessagesScreen(social, account.userId, names, openRoomId, onOpenRoom)
                                 Place.Friends -> FriendsScreen(social, account.userId, account.displayName, names)
                                 Place.Activity -> ActivityScreen(social, names)
                                 Place.Settings -> SettingsScreen(social, account, names, update, openBrowser)
+                                Place.Anime -> Unit
                             }
                         }
+                        restoring -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = ShiroPalette.Paper)
+                        }
+                        else -> SignInScreen(social, openBrowser)
                     }
-                }
-                else -> if (restoring) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = ShiroPalette.Paper)
-                } else {
-                    SignInScreen(social, openBrowser)
                 }
             }
         }
