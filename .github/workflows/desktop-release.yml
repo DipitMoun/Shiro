@@ -135,16 +135,6 @@ jobs:
         shell: bash
         run: ./gradlew :desktop:${{ matrix.task }} --no-configuration-cache
 
-      - name: Check that the installer carries the Matrix native library
-        shell: bash
-        run: |
-          found=$(find desktop/build/compose/binaries/main/app -name "matrix-sdk-jvm-natives-*.jar" | head -n 1)
-          if [ -z "$found" ]; then
-            echo "::error::The Matrix native library is missing from the packaged app"
-            exit 1
-          fi
-          echo "Bundled: $found"
-
       - name: Name it after the version and platform
         shell: bash
         env:
@@ -155,6 +145,31 @@ jobs:
           src=$(ls desktop/build/compose/binaries/main/${{ matrix.format }}/*.${{ matrix.format }} | head -n 1)
           cp "$src" "out/shiro-$VERSION_NAME-${{ matrix.key }}.${{ matrix.format }}"
           ls -l out
+
+      # An installer without the Matrix native library would open but never sign in.
+      - name: Check that the installer carries the Matrix native library (deb, dmg)
+        if: matrix.format != 'msi'
+        shell: bash
+        run: |
+          if [ "${{ matrix.format }}" = "deb" ]; then
+            dpkg-deb -c out/*.deb | grep -q "matrix-sdk-jvm-natives-" || { echo "::error::Matrix native library missing from the deb"; exit 1; }
+          else
+            find desktop/build/compose/binaries/main/app -name "matrix-sdk-jvm-natives-*.jar" | grep -q . || { echo "::error::Matrix native library missing from the app"; exit 1; }
+          fi
+          echo "Matrix native library bundled"
+
+      - name: Check that the installer carries the Matrix native library (msi)
+        if: matrix.format == 'msi'
+        shell: pwsh
+        run: |
+          $msi = (Get-ChildItem out/*.msi | Select-Object -First 1).FullName
+          $dir = Join-Path $env:RUNNER_TEMP "msi-extract"
+          Start-Process msiexec -ArgumentList "/a `"$msi`" /qn TARGETDIR=`"$dir`"" -Wait
+          if (-not (Get-ChildItem -Recurse $dir -Filter "matrix-sdk-jvm-natives-*.jar")) {
+            Write-Output "::error::Matrix native library missing from the msi"
+            exit 1
+          }
+          Write-Output "Matrix native library bundled"
 
       - uses: actions/upload-artifact@v4
         with:
