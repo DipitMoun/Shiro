@@ -1,0 +1,58 @@
+package tachiyomi.domain.category.manga.interactor
+
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import tachiyomi.core.common.util.lang.withNonCancellableContext
+import tachiyomi.core.common.util.system.LogLevel
+import tachiyomi.core.common.util.system.log
+import tachiyomi.domain.category.manga.repository.MangaCategoryRepository
+import tachiyomi.domain.category.model.Category
+import tachiyomi.domain.category.model.CategoryUpdate
+
+class ReorderMangaCategory(
+    private val categoryRepository: MangaCategoryRepository,
+) {
+
+    private val mutex = Mutex()
+
+    suspend fun await(category: Category, newIndex: Int) = withNonCancellableContext {
+        mutex.withLock {
+            val categoriesList = if (category.parentId != null) {
+                categoryRepository.getChildMangaCategories(category.parentId!!)
+            } else {
+                categoryRepository.getRootMangaCategories()
+            }
+            val categories = categoriesList
+                .filterNot(Category::isSystemCategory)
+                .toMutableList()
+
+            val currentIndex = categories.indexOfFirst { it.id == category.id }
+            if (currentIndex == -1) {
+                return@withNonCancellableContext Result.Unchanged
+            }
+
+            try {
+                categories.add(newIndex, categories.removeAt(currentIndex))
+
+                val updates = categories.mapIndexed { index, category ->
+                    CategoryUpdate(
+                        id = category.id,
+                        order = index.toLong(),
+                    )
+                }
+
+                categoryRepository.updatePartialMangaCategories(updates)
+                Result.Success
+            } catch (e: Exception) {
+                log(LogLevel.ERROR, e)
+                Result.InternalError(e)
+            }
+        }
+    }
+
+    sealed interface Result {
+        data object Success : Result
+        data object Unchanged : Result
+        data class InternalError(val error: Throwable) : Result
+    }
+}
