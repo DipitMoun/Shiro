@@ -1,5 +1,17 @@
 package shiro.desktop.shared
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -25,7 +37,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import shiro.desktop.anime.AnimeSheet
 import shiro.desktop.anime.Covers
-import shiro.desktop.anime.MissingSource
 import shiro.desktop.anime.Playback
 import shiro.extensions.ExtensionHost
 import shiro.library.AnimeLibrary
@@ -35,6 +46,11 @@ import tachiyomi.domain.entries.anime.interactor.GetLibraryAnime
 import tachiyomi.domain.entries.anime.model.Anime
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import shiro.desktop.ui.ShiroPalette
 
 /**
  * The mobile anime library screen, as is. The PC only says where its buttons lead: a work opens
@@ -176,4 +192,25 @@ private fun Anime.toSAnime(): SAnime = SAnime.create().also {
     it.season_number = seasonNumber
     it.initialized = initialized
     it.memo = memo
+}
+
+@Composable
+private fun MissingSource(title: String, onBack: () -> Unit, onExplore: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(start = 12.dp, top = 12.dp)) {
+        IconButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour", tint = ShiroPalette.Paper)
+        }
+        Column(Modifier.padding(start = 16.dp, top = 8.dp)) {
+            Text(title, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = ShiroPalette.Paper)
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "La source de cet anime n'est pas installée. Installez son extension depuis Explorer pour le regarder.",
+                fontSize = 14.sp,
+                color = ShiroPalette.Mist,
+            )
+            TextButton(onClick = onExplore, contentPadding = PaddingValues(0.dp)) {
+                Text("Ouvrir Explorer", color = ShiroPalette.Paper, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
 }
