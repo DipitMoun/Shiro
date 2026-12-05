@@ -81,7 +81,7 @@ fun AnimeLibraryView(
     library: AnimeLibrary,
     host: ExtensionHost,
     covers: Covers,
-    openBrowser: (String) -> Unit,
+    playback: Playback,
     onExplore: () -> Unit,
 ) {
     val rows by remember { library.observeLibrary() }.collectAsState(null)
@@ -90,7 +90,6 @@ fun AnimeLibraryView(
     val sources = remember(installed) {
         installed.flatMap { it.sources }.filterIsInstance<AnimeCatalogueSource>().associateBy { it.id }
     }
-    val playback = rememberPlayback(openBrowser)
     var openCollection by remember { mutableStateOf<Long?>(null) }
     var openWork by remember { mutableStateOf<LibraryAnime?>(null) }
     var query by remember { mutableStateOf<String?>(null) }
@@ -102,7 +101,7 @@ fun AnimeLibraryView(
             work != null -> {
                 val source = sources[work.source]
                 if (source == null) {
-                    MissingSource(work, onBack = { openWork = null }, onExplore = onExplore)
+                    MissingSource(work.title, onBack = { openWork = null }, onExplore = onExplore)
                 } else {
                     AnimeSheet(
                         source = source,
@@ -110,8 +109,7 @@ fun AnimeLibraryView(
                         library = library,
                         covers = covers,
                         onBack = { openWork = null },
-                        onPlay = playback::play,
-                        onNotice = playback::tell,
+                        playback = playback,
                     )
                 }
             }
@@ -129,7 +127,6 @@ fun AnimeLibraryView(
                 onOpenWork = { openWork = it },
             )
         }
-        PlaybackNotice(playback)
     }
 }
 
@@ -424,13 +421,13 @@ private fun EmptyLibrary(onExplore: () -> Unit) {
 }
 
 @Composable
-private fun MissingSource(work: LibraryAnime, onBack: () -> Unit, onExplore: () -> Unit) {
+internal fun MissingSource(title: String, onBack: () -> Unit, onExplore: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(start = 12.dp, top = 12.dp)) {
         IconButton(onClick = onBack) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour", tint = ShiroPalette.Paper)
         }
         Column(Modifier.padding(start = 16.dp, top = 8.dp)) {
-            Text(work.title, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = ShiroPalette.Paper)
+            Text(title, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = ShiroPalette.Paper)
             Spacer(Modifier.height(10.dp))
             Text(
                 "La source de cet anime n'est pas installée. Installez son extension depuis Explorer pour le regarder.",

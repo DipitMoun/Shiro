@@ -37,9 +37,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.kanade.tachiyomi.data.social.matrix.SocialAccount
 import eu.kanade.tachiyomi.data.social.matrix.SocialSessionState
-import shiro.desktop.anime.AnimeLibraryView
+import shiro.desktop.shared.AnimeLibraryUpdater
+import shiro.desktop.shared.SharedAnimeLibrary
+import shiro.desktop.shared.SharedMangaLibrary
 import shiro.desktop.anime.AnimeScreen
 import shiro.desktop.anime.CategoriesView
+import shiro.desktop.anime.PlaybackNotice
+import shiro.desktop.anime.PlayerView
+import shiro.desktop.anime.rememberPlayback
 import shiro.desktop.anime.Covers
 import shiro.desktop.social.DesktopSocial
 import shiro.extensions.ExtensionHost
@@ -73,12 +78,17 @@ fun ShiroApp(
     openRoomId: String?,
     onOpenRoom: (String?) -> Unit,
     openBrowser: (String) -> Unit,
+    fullscreen: Boolean = false,
+    onFullscreen: (Boolean) -> Unit = {},
 ) {
+    val playback = rememberPlayback(openBrowser)
+    val updater = remember(library) { AnimeLibraryUpdater(extensions, library) }
     val state by social.session.state.collectAsState()
     val restoring by social.restoring.collectAsState()
     val invites by social.invites.invites.collectAsState()
     var moreEntry by remember { mutableStateOf<MoreEntry?>(null) }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+      Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             if (update is UpdateResult.Available) UpdateBanner(update, openBrowser)
             Row(Modifier.fillMaxSize()) {
@@ -87,9 +97,16 @@ fun ShiroApp(
                 Box(Modifier.width(1.dp).fillMaxHeight().background(ShiroPalette.InkLine))
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     when (place) {
-                        Place.AnimeLibrary -> AnimeLibraryView(library, extensions, covers, openBrowser, onExplore = { onPlace(Place.Explore) })
-                        Place.MangaLibrary -> MangaLibraryScreen()
-                        Place.Explore -> AnimeScreen(extensions, library, covers, openBrowser)
+                        Place.AnimeLibrary -> SharedAnimeLibrary(
+                            extensions, library, covers, playback, updater,
+                            onExplore = { onPlace(Place.Explore) },
+                            onEditCategories = { moreEntry = MoreEntry.Categories; onPlace(Place.More) },
+                        )
+                        Place.MangaLibrary -> SharedMangaLibrary(
+                            onExplore = { onPlace(Place.Explore) },
+                            onEditCategories = { moreEntry = MoreEntry.Categories; onPlace(Place.More) },
+                        )
+                        Place.Explore -> AnimeScreen(extensions, library, covers, playback)
                         Place.More -> when (moreEntry) {
                             null -> MoreView(onEntry = { moreEntry = it })
                             MoreEntry.Categories -> CategoriesView(library, onBack = { moreEntry = null })
@@ -118,6 +135,18 @@ fun ShiroApp(
                 }
             }
         }
+        // The player covers the whole window, as the mobile player activity does.
+        playback.nowPlaying?.let { now ->
+            PlayerView(
+                now = now,
+                fullscreen = fullscreen,
+                onFullscreen = onFullscreen,
+                onClose = { playback.close(); onFullscreen(false) },
+                onOpenExternally = playback.externalName?.let { { playback.openExternally(now.video, now.title); playback.close(); onFullscreen(false) } },
+            )
+        }
+        PlaybackNotice(playback)
+      }
     }
 }
 
@@ -186,15 +215,6 @@ private fun SectionTabs(current: SocialSection, onSection: (SocialSection) -> Un
                 Box(Modifier.width(18.dp).height(2.dp).background(if (selected) ShiroPalette.Seal else ShiroPalette.Ink))
             }
         }
-    }
-}
-
-@Composable
-private fun MangaLibraryScreen() {
-    Column(Modifier.fillMaxSize().padding(40.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("Les mangas arrivent sur PC après l'anime", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = ShiroPalette.Paper)
-        Spacer(Modifier.height(8.dp))
-        Text("Lecteur et extensions manga sont la prochaine grande étape.", fontSize = 14.sp, color = ShiroPalette.Mist)
     }
 }
 

@@ -90,8 +90,7 @@ fun AnimeSheet(
     library: AnimeLibrary,
     covers: Covers,
     onBack: () -> Unit,
-    onPlay: (Video, String) -> Unit,
-    onNotice: (String) -> Unit,
+    playback: Playback,
 ) {
     var details by remember(anime.url) { mutableStateOf<Loaded<SAnime>>(Loaded.Loading) }
     var episodes by remember(anime.url) { mutableStateOf<Loaded<List<SEpisode>>>(Loaded.Loading) }
@@ -126,12 +125,22 @@ fun AnimeSheet(
         scope.launch(Dispatchers.IO) { library.addToLibrary(source.id, shown, categoryIds) }
     }
 
-    fun watched(episode: SEpisode) {
-        val list = (episodes as? Loaded.Done)?.value ?: return
-        scope.launch(Dispatchers.IO) {
-            val id = library.upsertAnime(source.id, shown)
-            library.syncEpisodes(id, list)
-            library.observeEpisodes(id).first().firstOrNull { it.url == episode.url }?.let { library.markWatched(it.id) }
+    // Plays in the built-in player, from where it stopped, and keeps the progress as Android does.
+    fun play(episode: SEpisode, video: Video) {
+        val list = (episodes as? Loaded.Done)?.value
+        val title = shown.title
+        scope.launch {
+            val stored = withContext(Dispatchers.IO) {
+                list?.let {
+                    val id = library.upsertAnime(source.id, shown)
+                    library.syncEpisodes(id, it)
+                    library.observeEpisodes(id).first().firstOrNull { e -> e.url == episode.url }
+                }?.also { library.recordHistory(it.id) }
+            }
+            val resume = stored?.takeIf { !it.seen && it.totalSeconds > 0 && it.lastSecondSeen < it.totalSeconds * 0.95 }
+            playback.play(video, title, episode.name, startAtMs = resume?.lastSecondSeen ?: 0L) { position, duration ->
+                stored?.let { s -> playback.io.launch { library.saveProgress(s.id, position, duration) } }
+            }
         }
     }
 
@@ -161,7 +170,7 @@ fun AnimeSheet(
                     when {
                         inLibrary -> storedId?.let { id -> scope.launch(Dispatchers.IO) { library.removeFromLibrary(id) } }
                         categories.isNotEmpty() -> pickCategories = true
-                        else -> { addToLibrary(emptyList()); onNotice("Ajouté à la bibliothèque") }
+                        else -> { addToLibrary(emptyList()); playback.tell("Ajouté à la bibliothèque") }
                     }
                 }
             }
@@ -194,10 +203,7 @@ fun AnimeSheet(
                         onToggleSeen = known?.let { k -> { scope.launch(Dispatchers.IO) { library.setSeen(listOf(k.id), !k.seen) } } },
                         open = openEpisode == episode.url,
                         onToggle = { openEpisode = if (openEpisode == episode.url) null else episode.url },
-                        onPlay = { video ->
-                            onPlay(video, "${shown.title} - ${episode.name}")
-                            watched(episode)
-                        },
+                        onPlay = { video -> play(episode, video) },
                     )
                 }
             }

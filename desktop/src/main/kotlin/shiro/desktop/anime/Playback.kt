@@ -17,6 +17,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.kanade.tachiyomi.animesource.model.Video
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import shiro.desktop.ui.ShiroPalette
 import java.awt.Toolkit
@@ -24,13 +27,37 @@ import java.awt.datatransfer.StringSelection
 
 data class Notice(val text: String, val action: Pair<String, () -> Unit>? = null)
 
-/** Plays a video in mpv or VLC until the built-in player exists, and says what happened. */
+/**
+ * Playback for the whole window: the built-in player (shown over everything by the app shell),
+ * mpv or VLC on request when one is installed, and the short notices of the anime screens.
+ */
 class Playback(private val openBrowser: (String) -> Unit) {
-    private val player = ExternalPlayer.find()
+    private val external = ExternalPlayer.find()
     var notice by mutableStateOf<Notice?>(null)
+    var nowPlaying by mutableStateOf<NowPlaying?>(null)
+        private set
 
-    fun play(video: Video, title: String) {
-        val app = player
+    /** Library writes that must outlive the screen that started them (progress on close). */
+    val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    val externalName: String? get() = external?.kind?.label
+
+    fun play(
+        video: Video,
+        title: String,
+        episode: String? = null,
+        startAtMs: Long = 0L,
+        onProgress: (positionMs: Long, durationMs: Long) -> Unit = { _, _ -> },
+    ) {
+        nowPlaying = NowPlaying(video, title, episode, startAtMs, onProgress)
+    }
+
+    fun close() {
+        nowPlaying = null
+    }
+
+    fun openExternally(video: Video, title: String) {
+        val app = external
         if (app != null) {
             runCatching { ExternalPlayer.play(app, video, title) }
                 .onSuccess { notice = Notice("Lecture dans ${app.kind.label} : $title") }
@@ -38,7 +65,7 @@ class Playback(private val openBrowser: (String) -> Unit) {
         } else {
             Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(video.videoUrl), null)
             notice = Notice(
-                "Le lecteur intégré arrive bientôt. En attendant, installe mpv ou VLC. Le lien de la vidéo est copié.",
+                "Aucun lecteur externe trouvé (mpv ou VLC). Le lien de la vidéo est copié.",
                 action = "Télécharger mpv" to { openBrowser("https://mpv.io/installation/") },
             )
         }

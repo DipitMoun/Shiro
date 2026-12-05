@@ -40,7 +40,7 @@ private sealed interface AnimePane {
 
 /** The anime place: sources on the left, a catalogue, an anime or the extensions on the right. */
 @Composable
-fun AnimeScreen(host: ExtensionHost, library: AnimeLibrary, covers: Covers, openBrowser: (String) -> Unit) {
+fun AnimeScreen(host: ExtensionHost, library: AnimeLibrary, covers: Covers, playback: Playback) {
     val installed by host.installed.collectAsState()
     val sources = remember(installed) {
         installed.flatMap { it.sources }.filterIsInstance<AnimeCatalogueSource>().sortedBy { it.name.lowercase() }
@@ -48,7 +48,6 @@ fun AnimeScreen(host: ExtensionHost, library: AnimeLibrary, covers: Covers, open
     var pane by remember { mutableStateOf<AnimePane?>(null) }
     var openAnime by remember { mutableStateOf<SAnime?>(null) }
     val catalogues = remember { mutableMapOf<Long, CatalogueState>() }
-    val playback = rememberPlayback(openBrowser)
 
     val current = pane ?: sources.firstOrNull()?.let { AnimePane.Catalogue(it.id) } ?: AnimePane.Extensions
 
@@ -71,14 +70,13 @@ fun AnimeScreen(host: ExtensionHost, library: AnimeLibrary, covers: Covers, open
                         val state = catalogues.getOrPut(source.id) { CatalogueState(source) }
                         val anime = openAnime
                         if (anime != null) {
-                            AnimeSheet(source, anime, library, covers, onBack = { openAnime = null }, onPlay = playback::play, onNotice = playback::tell)
+                            AnimeSheet(source, anime, library, covers, onBack = { openAnime = null }, playback = playback)
                         } else {
                             CatalogueView(state, covers, onOpen = { openAnime = it })
                         }
                     }
                 }
             }
-            PlaybackNotice(playback)
         }
     }
 }

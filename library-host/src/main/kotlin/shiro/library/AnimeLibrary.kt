@@ -318,6 +318,9 @@ class AnimeLibrary private constructor(private val driver: SqlDriver) : Closeabl
 
         fun inMemory(): AnimeLibrary = AnimeLibrary(createDriver(JdbcSqliteDriver.IN_MEMORY))
 
+        /** On a driver whose schema is already in place (the shared DesktopAnimeDatabase): one connection per file. */
+        fun on(driver: SqlDriver): AnimeLibrary = AnimeLibrary(driver)
+
         private fun createDriver(url: String): SqlDriver {
             val driver = SingleConnectionDriver(url, Properties().apply { put("foreign_keys", "true") })
             val current = driver.executeQuery(null, "PRAGMA user_version", { cursor ->

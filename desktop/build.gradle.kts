@@ -10,6 +10,17 @@ plugins {
 val shiroVersionName = providers.gradleProperty("shiro.versionName").get()
 val shiroVersionCode = providers.gradleProperty("shiro.versionCode").get().toInt()
 
+// libmpv runtime of the machine building the app (the CI builds each OS on its own runner).
+val mpvRuntime: String = run {
+    val os = System.getProperty("os.name").lowercase()
+    val arm = System.getProperty("os.arch").lowercase().let { it == "aarch64" || it == "arm64" }
+    when {
+        os.contains("win") -> "windows-x64"
+        os.contains("mac") -> if (arm) "macos-arm64" else "macos-x64"
+        else -> "linux-x64"
+    }
+}
+
 kotlin {
     jvmToolchain(17)
     compilerOptions {
@@ -68,6 +79,19 @@ dependencies {
     implementation(projects.matrixSdkJvm)
     implementation(projects.extensionHost)
     implementation(projects.libraryHost)
+    // The Android screens, shared through KMP (library first), and the data layer they read.
+    implementation(projects.sharedFeatures)
+    implementation(projects.data)
+    implementation(projects.domain)
+    // Built-in player: mediamp over libmpv (LGPL build: -Dgpl=false, FFmpeg LGPL 2.1).
+    // Only the libmpv of the OS being built is packaged; each CI runner builds its own.
+    implementation("org.openani.mediamp:mediamp-api-desktop:0.5.3")
+    implementation("org.openani.mediamp:mediamp-mpv-desktop:0.5.3") {
+        listOf("windows-x64", "windows-arm64", "linux-x64", "macos-arm64", "macos-x64").forEach {
+            exclude(group = "org.openani.mediamp", module = "mediamp-mpv-runtime-$it")
+        }
+    }
+    runtimeOnly("org.openani.mediamp:mediamp-mpv-runtime-$mpvRuntime:0.5.3")
     // DPAPI, to keep the Matrix store key protected by the Windows account.
     implementation("net.java.dev.jna:jna-platform:5.17.0")
 
@@ -114,4 +138,11 @@ compose.desktop {
             }
         }
     }
+}
+
+// Opens the built-in player on a local file (offline check of the libmpv surface).
+tasks.register<JavaExec>("runPlayerHarness") {
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("shiro.desktop.anime.PlayerHarnessKt")
+    args(providers.gradleProperty("file").getOrElse(""))
 }
