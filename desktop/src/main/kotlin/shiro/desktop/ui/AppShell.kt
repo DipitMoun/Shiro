@@ -15,12 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -43,13 +37,17 @@ import shiro.desktop.social.DesktopSocial
 import shiro.extensions.ExtensionHost
 import shiro.desktop.update.UpdateResult
 
+/** The places of the mobile app, in its order. */
 enum class Place(val label: String, val icon: ImageVector) {
-    Anime("Anime", Icons.Filled.PlayArrow),
-    Messages("Messages", Icons.Filled.Email),
-    Friends("Amis", Icons.Filled.Person),
-    Activity("Activité", Icons.Filled.Notifications),
-    Settings("Réglages", Icons.Filled.Settings),
+    AnimeLibrary("Animé", NavIcons.AnimeLibrary),
+    MangaLibrary("Manga", NavIcons.MangaLibrary),
+    Social("Social", NavIcons.Social),
+    Explore("Explorer", NavIcons.Explore),
+    More("Plus", NavIcons.More),
 }
+
+/** Inside Social, until its screens follow the mobile home. */
+enum class SocialSection(val label: String) { Messages("Messages"), Friends("Amis"), Activity("Activité") }
 
 /** Everything the window shows: the rail and the open place. Social places ask for sign-in; anime does not. */
 @Composable
@@ -60,6 +58,8 @@ fun ShiroApp(
     update: UpdateResult?,
     place: Place,
     onPlace: (Place) -> Unit,
+    socialSection: SocialSection,
+    onSocialSection: (SocialSection) -> Unit,
     openRoomId: String?,
     onOpenRoom: (String?) -> Unit,
     openBrowser: (String) -> Unit,
@@ -75,23 +75,34 @@ fun ShiroApp(
                 Rail(place, onPlace, friendBadge = if (signedIn != null) invites.size else 0)
                 Box(Modifier.width(1.dp).fillMaxHeight().background(ShiroPalette.InkLine))
                 Box(Modifier.weight(1f).fillMaxHeight()) {
-                    when {
-                        place == Place.Anime -> AnimeScreen(extensions, covers, openBrowser)
-                        signedIn != null -> {
-                            val account = signedIn.account
-                            val names = rememberNames(social, account.userId, account.displayName)
-                            when (place) {
-                                Place.Messages -> MessagesScreen(social, account.userId, names, openRoomId, onOpenRoom)
-                                Place.Friends -> FriendsScreen(social, account.userId, account.displayName, names)
-                                Place.Activity -> ActivityScreen(social, names)
-                                Place.Settings -> SettingsScreen(social, account, names, update, openBrowser)
-                                Place.Anime -> Unit
+                    when (place) {
+                        Place.AnimeLibrary -> AnimeLibraryScreen(onExplore = { onPlace(Place.Explore) })
+                        Place.MangaLibrary -> MangaLibraryScreen()
+                        Place.Explore -> AnimeScreen(extensions, covers, openBrowser)
+                        Place.Social, Place.More -> when {
+                            signedIn != null -> {
+                                val account = signedIn.account
+                                val names = rememberNames(social, account.userId, account.displayName)
+                                if (place == Place.More) {
+                                    SettingsScreen(social, account, names, update, openBrowser)
+                                } else {
+                                    Column(Modifier.fillMaxSize()) {
+                                        SectionTabs(socialSection, onSocialSection)
+                                        Box(Modifier.weight(1f)) {
+                                            when (socialSection) {
+                                                SocialSection.Messages -> MessagesScreen(social, account.userId, names, openRoomId, onOpenRoom)
+                                                SocialSection.Friends -> FriendsScreen(social, account.userId, account.displayName, names)
+                                                SocialSection.Activity -> ActivityScreen(social, names)
+                                            }
+                                        }
+                                    }
+                                }
                             }
+                            restoring -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = ShiroPalette.Paper)
+                            }
+                            else -> SignInScreen(social, openBrowser)
                         }
-                        restoring -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = ShiroPalette.Paper)
-                        }
-                        else -> SignInScreen(social, openBrowser)
                     }
                 }
             }
@@ -108,7 +119,7 @@ private fun Rail(place: Place, onPlace: (Place) -> Unit, friendBadge: Int) {
         Image(ShiroLogo, contentDescription = "Shiro", modifier = Modifier.size(32.dp))
         Spacer(Modifier.height(24.dp))
         Place.entries.forEach { entry ->
-            RailItem(entry, selected = entry == place, badge = if (entry == Place.Friends) friendBadge else 0) { onPlace(entry) }
+            RailItem(entry, selected = entry == place, badge = if (entry == Place.Social) friendBadge else 0) { onPlace(entry) }
         }
     }
 }
@@ -145,5 +156,45 @@ private fun RailItem(place: Place, selected: Boolean, badge: Int, onClick: () ->
             )
         }
         Spacer(Modifier.width(3.dp))
+    }
+}
+
+@Composable
+private fun SectionTabs(current: SocialSection, onSection: (SocialSection) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 28.dp, top = 16.dp, bottom = 4.dp)) {
+        SocialSection.entries.forEach { section ->
+            val selected = section == current
+            Column(Modifier.clickable { onSection(section) }.padding(end = 22.dp, top = 4.dp, bottom = 4.dp)) {
+                Text(
+                    section.label,
+                    fontSize = 14.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (selected) ShiroPalette.Paper else ShiroPalette.Mist,
+                )
+                Spacer(Modifier.height(4.dp))
+                Box(Modifier.width(18.dp).height(2.dp).background(if (selected) ShiroPalette.Seal else ShiroPalette.Ink))
+            }
+        }
+    }
+}
+
+/** Until the library exists: where anime will land, and how to get some. */
+@Composable
+private fun AnimeLibraryScreen(onExplore: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(40.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("Ta bibliothèque anime est vide", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = ShiroPalette.Paper)
+        Spacer(Modifier.height(8.dp))
+        Text("Trouve un anime dans Explorer et ajoute-le à ta bibliothèque.", fontSize = 14.sp, color = ShiroPalette.Mist)
+        Spacer(Modifier.height(16.dp))
+        androidx.compose.material3.TextButton(onClick = onExplore) { Text("Ouvrir Explorer", color = ShiroPalette.Paper, fontWeight = FontWeight.SemiBold) }
+    }
+}
+
+@Composable
+private fun MangaLibraryScreen() {
+    Column(Modifier.fillMaxSize().padding(40.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("Les mangas arrivent sur PC après l'anime", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = ShiroPalette.Paper)
+        Spacer(Modifier.height(8.dp))
+        Text("Lecteur et extensions manga sont la prochaine grande étape.", fontSize = 14.sp, color = ShiroPalette.Mist)
     }
 }

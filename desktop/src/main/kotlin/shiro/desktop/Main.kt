@@ -26,6 +26,7 @@ import shiro.desktop.anime.Covers
 import shiro.desktop.social.DesktopSocial
 import shiro.extensions.ExtensionHost
 import shiro.desktop.ui.Place
+import shiro.desktop.ui.SocialSection
 import shiro.desktop.ui.ShiroApp
 import shiro.desktop.ui.ShiroLogo
 import shiro.desktop.ui.ShiroTheme
@@ -141,12 +142,13 @@ fun main() {
                 onDispose { window.removeWindowFocusListener(listener) }
             }
             var update by remember { mutableStateOf<UpdateResult?>(null) }
-            var place by remember { mutableStateOf(Place.Anime) }
+            var place by remember { mutableStateOf(Place.AnimeLibrary) }
+            var socialSection by remember { mutableStateOf(SocialSection.Messages) }
             var openRoomId by remember { mutableStateOf<String?>(null) }
             LaunchedEffect(Unit) {
                 update = withContext(Dispatchers.IO) { updateChecker.check() }
             }
-            WindowFocus.openRoomId = if (place == Place.Messages) openRoomId else null
+            WindowFocus.openRoomId = if (place == Place.Social && socialSection == SocialSection.Messages) openRoomId else null
             ShiroTheme {
                 ShiroApp(
                     social = social,
@@ -155,6 +157,8 @@ fun main() {
                     update = update,
                     place = place,
                     onPlace = { place = it },
+                    socialSection = socialSection,
+                    onSocialSection = { socialSection = it },
                     openRoomId = openRoomId,
                     onOpenRoom = { openRoomId = it },
                     openBrowser = ::openInBrowser,
