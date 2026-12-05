@@ -24,6 +24,9 @@ on:
       - "platform-api/**"
       - "matrix-sdk-jvm/**"
       - "extension-host/**"
+      - "library-host/**"
+      - "data/src/main/sqldelightanime/**"
+      - "data/src/main/java/tachiyomi/data/DatabaseAdapter.kt"
       - "source-api/**"
       - "core/common/**"
       - ".github/workflows/desktop-release.yml"
@@ -132,7 +135,7 @@ jobs:
       # installer without it would open but never sign in.
       - name: Check that the Matrix SDK loads on this system
         shell: bash
-        run: ./gradlew :matrix-sdk-jvm:test :desktop:test --no-configuration-cache
+        run: ./gradlew :matrix-sdk-jvm:test :extension-host:test :library-host:test :desktop:test --no-configuration-cache
 
       - name: Build the installer
         shell: bash
