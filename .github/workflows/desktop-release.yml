@@ -152,7 +152,8 @@ jobs:
         shell: bash
         run: |
           if [ "${{ matrix.format }}" = "deb" ]; then
-            dpkg-deb -c out/*.deb | grep -q "matrix-sdk-jvm-natives-" || { echo "::error::Matrix native library missing from the deb"; exit 1; }
+            dpkg-deb -c out/*.deb > deb-contents.txt
+            grep -q "matrix-sdk-jvm-natives-" deb-contents.txt || { echo "::error::Matrix native library missing from the deb"; exit 1; }
           else
             find desktop/build/compose/binaries/main/app -name "matrix-sdk-jvm-natives-*.jar" | grep -q . || { echo "::error::Matrix native library missing from the app"; exit 1; }
           fi
