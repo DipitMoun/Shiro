@@ -45,16 +45,34 @@ private val coverCache = java.util.concurrent.ConcurrentHashMap<String, ImageBit
 @Composable
 fun ActivityScreen(social: DesktopSocial, names: Names) {
     val feed by social.activity.feed.collectAsState()
+    val reels by social.stories.reels.collectAsState()
+    var openReel by remember { mutableStateOf<eu.kanade.tachiyomi.data.social.story.StoryReel?>(null) }
     LaunchedEffect(Unit) { runCatching { social.activity.refreshFeed() } }
+    LaunchedEffect(Unit) {
+        while (true) {
+            runCatching { social.stories.refresh() }
+            kotlinx.coroutines.delay(60_000)
+        }
+    }
 
+    Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 32.dp)) {
         item { PaneTitle("Activité") }
+        if (reels.isNotEmpty()) {
+            item { StoriesStrip(reels, names, social) { openReel = it } }
+        }
         if (feed.isEmpty()) {
             item { Hint("Rien pour l'instant. Quand un ami ajoute un anime ou un manga sur son téléphone, tu le vois ici.") }
         }
         items(feed.sortedByDescending { it.timestamp }, key = { it.eventId }) { item ->
             ActivityRow(social, item, names)
         }
+    }
+    openReel?.let { reel ->
+        // The reel as it is now: a story may have expired while the viewer was open.
+        val current = reels.firstOrNull { it.authorMxid == reel.authorMxid } ?: reel
+        StoryViewer(current, names, social) { openReel = null }
+    }
     }
 }
 

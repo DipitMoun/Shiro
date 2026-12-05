@@ -228,6 +228,7 @@ class DesktopSocial(
                 .onFailure { logcat(LogPriority.WARN, it) { "friend recovery failed" } }
         }
         live.start()
+        stories.start()
         runCatching { invites.refresh() }
         runCatching { inbox.refresh() }
     }
