@@ -127,6 +127,18 @@ class AnimeLibraryTest {
     }
 
     @Test
+    fun `watching an episode marks it seen and dates the anime`() = runTest {
+        val id = library.addToLibrary(7L, anime("/a", "Frieren"))
+        library.syncEpisodes(id, listOf(episode("/e2", 2f), episode("/e1", 1f)))
+        val e1 = library.observeEpisodes(id).first().single { it.url == "/e1" }
+
+        library.markWatched(e1.id, at = 123_456L)
+
+        library.observeEpisodes(id).first().single { it.url == "/e1" }.seen shouldBe true
+        library.observeLibrary().first().single().lastSeen shouldBe 123_456L
+    }
+
+    @Test
     fun `the default category is not listed`() = runTest {
         library.observeCategories().first().shouldBeEmpty()
     }

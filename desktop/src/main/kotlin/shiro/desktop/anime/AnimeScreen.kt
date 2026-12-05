@@ -14,11 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,12 +29,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
 import eu.kanade.tachiyomi.animesource.model.SAnime
-import eu.kanade.tachiyomi.animesource.model.Video
-import kotlinx.coroutines.delay
 import shiro.desktop.ui.ShiroPalette
 import shiro.extensions.ExtensionHost
-import java.awt.Toolkit
-import java.awt.datatransfer.StringSelection
+import shiro.library.AnimeLibrary
 
 private sealed interface AnimePane {
     data object Extensions : AnimePane
@@ -46,7 +40,7 @@ private sealed interface AnimePane {
 
 /** The anime place: sources on the left, a catalogue, an anime or the extensions on the right. */
 @Composable
-fun AnimeScreen(host: ExtensionHost, covers: Covers, openBrowser: (String) -> Unit) {
+fun AnimeScreen(host: ExtensionHost, library: AnimeLibrary, covers: Covers, openBrowser: (String) -> Unit) {
     val installed by host.installed.collectAsState()
     val sources = remember(installed) {
         installed.flatMap { it.sources }.filterIsInstance<AnimeCatalogueSource>().sortedBy { it.name.lowercase() }
@@ -54,24 +48,9 @@ fun AnimeScreen(host: ExtensionHost, covers: Covers, openBrowser: (String) -> Un
     var pane by remember { mutableStateOf<AnimePane?>(null) }
     var openAnime by remember { mutableStateOf<SAnime?>(null) }
     val catalogues = remember { mutableMapOf<Long, CatalogueState>() }
-    var notice by remember { mutableStateOf<Notice?>(null) }
-    val player = remember { ExternalPlayer.find() }
+    val playback = rememberPlayback(openBrowser)
 
     val current = pane ?: sources.firstOrNull()?.let { AnimePane.Catalogue(it.id) } ?: AnimePane.Extensions
-
-    fun play(video: Video, title: String) {
-        if (player != null) {
-            runCatching { ExternalPlayer.play(player, video, title) }
-                .onSuccess { notice = Notice("Lecture dans ${player.kind.label} : $title") }
-                .onFailure { notice = Notice("${player.kind.label} n'a pas pu démarrer.") }
-        } else {
-            Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(video.videoUrl), null)
-            notice = Notice(
-                "Le lecteur intégré arrive bientôt. En attendant, installe mpv ou VLC. Le lien de la vidéo est copié.",
-                action = "Télécharger mpv" to { openBrowser("https://mpv.io/installation/") },
-            )
-        }
-    }
 
     Row(Modifier.fillMaxSize()) {
         SourcePane(
@@ -92,30 +71,17 @@ fun AnimeScreen(host: ExtensionHost, covers: Covers, openBrowser: (String) -> Un
                         val state = catalogues.getOrPut(source.id) { CatalogueState(source) }
                         val anime = openAnime
                         if (anime != null) {
-                            AnimeSheet(source, anime, covers, onBack = { openAnime = null }, onPlay = ::play)
+                            AnimeSheet(source, anime, library, covers, onBack = { openAnime = null }, onPlay = playback::play, onNotice = playback::tell)
                         } else {
                             CatalogueView(state, covers, onOpen = { openAnime = it })
                         }
                     }
                 }
             }
-            notice?.let { n ->
-                LaunchedEffect(n) {
-                    delay(8_000)
-                    if (notice == n) notice = null
-                }
-                Snackbar(
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(20.dp).width(560.dp),
-                    containerColor = ShiroPalette.InkRaised,
-                    contentColor = ShiroPalette.Paper,
-                    action = n.action?.let { (label, run) -> { TextButton(onClick = { run(); notice = null }) { Text(label, color = ShiroPalette.Paper) } } },
-                ) { Text(n.text, fontSize = 14.sp) }
-            }
+            PlaybackNotice(playback)
         }
     }
 }
-
-private data class Notice(val text: String, val action: Pair<String, () -> Unit>? = null)
 
 @Composable
 private fun SourcePane(

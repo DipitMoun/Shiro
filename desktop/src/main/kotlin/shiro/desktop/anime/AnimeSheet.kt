@@ -22,6 +22,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Done
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -29,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,10 +54,16 @@ import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Video
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import shiro.desktop.ui.ShiroPalette
 import shiro.extensions.EpisodeVideos
 import shiro.extensions.HosterVideos
+import shiro.library.AnimeLibrary
+import shiro.library.LibraryCategory
 import java.text.DateFormat
 import java.util.Date
 import kotlin.coroutines.cancellation.CancellationException
@@ -74,9 +87,11 @@ private suspend fun <T> attempt(block: suspend () -> T): Loaded<T> = try {
 fun AnimeSheet(
     source: AnimeCatalogueSource,
     anime: SAnime,
+    library: AnimeLibrary,
     covers: Covers,
     onBack: () -> Unit,
     onPlay: (Video, String) -> Unit,
+    onNotice: (String) -> Unit,
 ) {
     var details by remember(anime.url) { mutableStateOf<Loaded<SAnime>>(Loaded.Loading) }
     var episodes by remember(anime.url) { mutableStateOf<Loaded<List<SEpisode>>>(Loaded.Loading) }
@@ -88,6 +103,47 @@ fun AnimeSheet(
     }
     val shown = (details as? Loaded.Done)?.value?.let { merged(anime, it) } ?: anime
 
+    val scope = rememberCoroutineScope()
+    val stored by remember(source.id, anime.url) { library.observeEntry(source.id, anime.url) }.collectAsState(null)
+    val storedId = stored?.id
+    val storedEpisodes by remember(storedId) {
+        storedId?.let(library::observeEpisodes) ?: flowOf(emptyList())
+    }.collectAsState(emptyList())
+    val byUrl = storedEpisodes.associateBy { it.url }
+    val categories by remember { library.observeCategories() }.collectAsState(emptyList())
+    var pickCategories by remember { mutableStateOf(false) }
+
+    // Once stored, the anime follows what the source says (title, cover, new episodes).
+    LaunchedEffect(storedId, details, episodes) {
+        if (storedId == null) return@LaunchedEffect
+        withContext(Dispatchers.IO) {
+            (details as? Loaded.Done)?.let { library.upsertAnime(source.id, merged(anime, it.value)) }
+            (episodes as? Loaded.Done)?.let { library.syncEpisodes(storedId, it.value) }
+        }
+    }
+
+    fun addToLibrary(categoryIds: List<Long>) {
+        scope.launch(Dispatchers.IO) { library.addToLibrary(source.id, shown, categoryIds) }
+    }
+
+    fun watched(episode: SEpisode) {
+        val list = (episodes as? Loaded.Done)?.value ?: return
+        scope.launch(Dispatchers.IO) {
+            val id = library.upsertAnime(source.id, shown)
+            library.syncEpisodes(id, list)
+            library.observeEpisodes(id).first().firstOrNull { it.url == episode.url }?.let { library.markWatched(it.id) }
+        }
+    }
+
+    if (pickCategories) {
+        CategoryPicker(
+            categories = categories,
+            selected = emptySet(),
+            onDismiss = { pickCategories = false },
+            onConfirm = { ids -> pickCategories = false; addToLibrary(ids) },
+        )
+    }
+
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
         item {
             Row(Modifier.padding(start = 12.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -98,6 +154,18 @@ fun AnimeSheet(
             }
         }
         item { Header(shown, source, covers, details) }
+        item {
+            val inLibrary = stored?.favorite == true
+            Row(Modifier.padding(start = 28.dp, top = 20.dp)) {
+                LibraryAction(inLibrary) {
+                    when {
+                        inLibrary -> storedId?.let { id -> scope.launch(Dispatchers.IO) { library.removeFromLibrary(id) } }
+                        categories.isNotEmpty() -> pickCategories = true
+                        else -> { addToLibrary(emptyList()); onNotice("Ajouté à la bibliothèque") }
+                    }
+                }
+            }
+        }
         item {
             Row(Modifier.padding(start = 28.dp, end = 28.dp, top = 28.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
                 Text("Épisodes", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = ShiroPalette.Paper)
@@ -118,12 +186,18 @@ fun AnimeSheet(
             is Loaded.Done -> {
                 if (e.value.isEmpty()) item { Text("Aucun épisode pour l'instant.", Modifier.padding(horizontal = 28.dp), color = ShiroPalette.Mist) }
                 items(e.value, key = { it.url }) { episode ->
+                    val known = byUrl[episode.url]
                     EpisodeRow(
                         source = source,
                         episode = episode,
+                        seen = known?.seen == true,
+                        onToggleSeen = known?.let { k -> { scope.launch(Dispatchers.IO) { library.setSeen(listOf(k.id), !k.seen) } } },
                         open = openEpisode == episode.url,
                         onToggle = { openEpisode = if (openEpisode == episode.url) null else episode.url },
-                        onPlay = { video -> onPlay(video, "${shown.title} - ${episode.name}") },
+                        onPlay = { video ->
+                            onPlay(video, "${shown.title} - ${episode.name}")
+                            watched(episode)
+                        },
                     )
                 }
             }
@@ -200,6 +274,8 @@ private fun Description(text: String) {
 private fun EpisodeRow(
     source: AnimeCatalogueSource,
     episode: SEpisode,
+    seen: Boolean,
+    onToggleSeen: (() -> Unit)?,
     open: Boolean,
     onToggle: () -> Unit,
     onPlay: (Video) -> Unit,
@@ -211,13 +287,25 @@ private fun EpisodeRow(
         ) {
             Box(Modifier.width(3.dp).height(20.dp).background(if (open) ShiroPalette.Seal else ShiroPalette.Ink))
             Spacer(Modifier.width(12.dp))
+            // Seen episodes fade, as on Android.
+            val tone = if (seen) 0.45f else 1f
             Column(Modifier.weight(1f)) {
-                Text(episode.name, fontSize = 15.sp, color = ShiroPalette.Paper, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(episode.name, fontSize = 15.sp, color = ShiroPalette.Paper.copy(alpha = tone), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val meta = listOfNotNull(
                     episode.date_upload.takeIf { it > 0 }?.let { DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(it)) },
                     episode.scanlator?.takeIf { it.isNotBlank() },
                 )
-                if (meta.isNotEmpty()) Text(meta.joinToString(", "), fontSize = 12.sp, color = ShiroPalette.Mist)
+                if (meta.isNotEmpty()) Text(meta.joinToString(", "), fontSize = 12.sp, color = ShiroPalette.Mist.copy(alpha = tone))
+            }
+            if (onToggleSeen != null) {
+                IconButton(onClick = onToggleSeen, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        Icons.Filled.Done,
+                        contentDescription = if (seen) "Marquer comme non vu" else "Marquer comme vu",
+                        tint = if (seen) ShiroPalette.Paper else ShiroPalette.Mist.copy(alpha = 0.4f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
         if (open) VideoChoices(source, episode, onPlay)
@@ -287,4 +375,68 @@ private fun Spinner(start: androidx.compose.ui.unit.Dp = 28.dp) {
     Box(Modifier.padding(start = start, top = 12.dp, bottom = 12.dp)) {
         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = ShiroPalette.Mist)
     }
+}
+
+/** The library button of the action row: a heart, filled once the anime is in. */
+@Composable
+private fun LibraryAction(inLibrary: Boolean, onClick: () -> Unit) {
+    Column(
+        Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(
+            if (inLibrary) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+            contentDescription = null,
+            tint = if (inLibrary) ShiroPalette.Seal else ShiroPalette.Paper,
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            if (inLibrary) "Dans la bibliothèque" else "Ajouter à la bibliothèque",
+            fontSize = 12.sp,
+            color = if (inLibrary) ShiroPalette.Paper else ShiroPalette.Mist,
+        )
+    }
+}
+
+/** "Définir la catégorie", as on Android: tick the categories the anime goes into. */
+@Composable
+fun CategoryPicker(
+    categories: List<LibraryCategory>,
+    selected: Set<Long>,
+    onDismiss: () -> Unit,
+    onConfirm: (List<Long>) -> Unit,
+) {
+    var ticked by remember(selected) { mutableStateOf(selected) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = ShiroPalette.InkRaised,
+        title = { Text("Définir la catégorie", color = ShiroPalette.Paper) },
+        text = {
+            Column {
+                categories.forEach { category ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp))
+                            .clickable { ticked = if (category.id in ticked) ticked - category.id else ticked + category.id }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = category.id in ticked,
+                            onCheckedChange = null,
+                            colors = CheckboxDefaults.colors(checkedColor = ShiroPalette.Paper, checkmarkColor = ShiroPalette.Ink),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(category.name, color = ShiroPalette.Paper, fontSize = 14.sp)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(categories.map { it.id }.filter { it in ticked }) }) {
+                Text("OK", color = ShiroPalette.Paper)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler", color = ShiroPalette.Mist) } },
+    )
 }

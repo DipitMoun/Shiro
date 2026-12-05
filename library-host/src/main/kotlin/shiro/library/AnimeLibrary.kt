@@ -253,6 +253,12 @@ class AnimeLibrary private constructor(private val driver: SqlDriver) : Closeabl
         }
     }
 
+    /** An episode was started: it counts as seen and dates the anime for the "recent" row. */
+    fun markWatched(episodeId: Long, at: Long = System.currentTimeMillis()) = db.transaction {
+        setSeen(listOf(episodeId), true)
+        db.animehistoryQueries.upsert(episodeId, java.util.Date(at))
+    }
+
     fun createCategory(name: String): Long = db.transactionWithResult {
         val next = (db.categoriesQueries.getCategories().executeAsList().maxOfOrNull { it.order } ?: 0L) + 1
         db.categoriesQueries.insert(name = name, order = next, flags = 0L, parentId = null)

@@ -67,6 +67,7 @@ dependencies {
     implementation(projects.platformApi)
     implementation(projects.matrixSdkJvm)
     implementation(projects.extensionHost)
+    implementation(projects.libraryHost)
     // DPAPI, to keep the Matrix store key protected by the Windows account.
     implementation("net.java.dev.jna:jna-platform:5.17.0")
 

@@ -25,6 +25,7 @@ import shiro.desktop.platform.FileKeyValueStores
 import shiro.desktop.anime.Covers
 import shiro.desktop.social.DesktopSocial
 import shiro.extensions.ExtensionHost
+import shiro.library.AnimeLibrary
 import shiro.desktop.ui.Place
 import shiro.desktop.ui.SocialSection
 import shiro.desktop.ui.ShiroApp
@@ -111,6 +112,7 @@ fun main() {
 
     val extensions = ExtensionHost(File(dirs.dataDir, "extensions"), File(dirs.cacheDir, "extensions"))
     val covers = Covers(dirs.cacheDir, extensions.network.client)
+    val library = AnimeLibrary.open(File(dirs.dataDir, "anime/library.db"))
     appScope.launch { extensions.loadInstalled() }
 
     // The usual size, shrunk to the free screen area: at 150 % scaling a 720 dp window is taller than a laptop screen.
@@ -153,6 +155,7 @@ fun main() {
                 ShiroApp(
                     social = social,
                     extensions = extensions,
+                    library = library,
                     covers = covers,
                     update = update,
                     place = place,

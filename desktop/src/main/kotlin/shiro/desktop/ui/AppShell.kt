@@ -23,6 +23,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,11 +35,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import eu.kanade.tachiyomi.data.social.matrix.SocialAccount
 import eu.kanade.tachiyomi.data.social.matrix.SocialSessionState
+import shiro.desktop.anime.AnimeLibraryView
 import shiro.desktop.anime.AnimeScreen
+import shiro.desktop.anime.CategoriesView
 import shiro.desktop.anime.Covers
 import shiro.desktop.social.DesktopSocial
 import shiro.extensions.ExtensionHost
+import shiro.library.AnimeLibrary
 import shiro.desktop.update.UpdateResult
 
 /** The places of the mobile app, in its order. */
@@ -54,6 +63,7 @@ enum class SocialSection(val label: String) { Messages("Messages"), Friends("Ami
 fun ShiroApp(
     social: DesktopSocial,
     extensions: ExtensionHost,
+    library: AnimeLibrary,
     covers: Covers,
     update: UpdateResult?,
     place: Place,
@@ -67,41 +77,42 @@ fun ShiroApp(
     val state by social.session.state.collectAsState()
     val restoring by social.restoring.collectAsState()
     val invites by social.invites.invites.collectAsState()
+    var moreEntry by remember { mutableStateOf<MoreEntry?>(null) }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize()) {
             if (update is UpdateResult.Available) UpdateBanner(update, openBrowser)
             Row(Modifier.fillMaxSize()) {
                 val signedIn = state as? SocialSessionState.Authenticated
-                Rail(place, onPlace, friendBadge = if (signedIn != null) invites.size else 0)
+                Rail(place, { if (it == Place.More) moreEntry = null; onPlace(it) }, friendBadge = if (signedIn != null) invites.size else 0)
                 Box(Modifier.width(1.dp).fillMaxHeight().background(ShiroPalette.InkLine))
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     when (place) {
-                        Place.AnimeLibrary -> AnimeLibraryScreen(onExplore = { onPlace(Place.Explore) })
+                        Place.AnimeLibrary -> AnimeLibraryView(library, extensions, covers, openBrowser, onExplore = { onPlace(Place.Explore) })
                         Place.MangaLibrary -> MangaLibraryScreen()
-                        Place.Explore -> AnimeScreen(extensions, covers, openBrowser)
-                        Place.Social, Place.More -> when {
-                            signedIn != null -> {
-                                val account = signedIn.account
-                                val names = rememberNames(social, account.userId, account.displayName)
-                                if (place == Place.More) {
-                                    SettingsScreen(social, account, names, update, openBrowser)
-                                } else {
-                                    Column(Modifier.fillMaxSize()) {
-                                        SectionTabs(socialSection, onSocialSection)
-                                        Box(Modifier.weight(1f)) {
-                                            when (socialSection) {
-                                                SocialSection.Messages -> MessagesScreen(social, account.userId, names, openRoomId, onOpenRoom)
-                                                SocialSection.Friends -> FriendsScreen(social, account.userId, account.displayName, names)
-                                                SocialSection.Activity -> ActivityScreen(social, names)
-                                            }
-                                        }
+                        Place.Explore -> AnimeScreen(extensions, library, covers, openBrowser)
+                        Place.More -> when (moreEntry) {
+                            null -> MoreView(onEntry = { moreEntry = it })
+                            MoreEntry.Categories -> CategoriesView(library, onBack = { moreEntry = null })
+                            MoreEntry.Settings -> Column(Modifier.fillMaxSize()) {
+                                BackRow { moreEntry = null }
+                                Box(Modifier.weight(1f)) {
+                                    SignedIn(social, signedIn, restoring, openBrowser) { account, names ->
+                                        SettingsScreen(social, account, names, update, openBrowser)
                                     }
                                 }
                             }
-                            restoring -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = ShiroPalette.Paper)
+                        }
+                        Place.Social -> SignedIn(social, signedIn, restoring, openBrowser) { account, names ->
+                            Column(Modifier.fillMaxSize()) {
+                                SectionTabs(socialSection, onSocialSection)
+                                Box(Modifier.weight(1f)) {
+                                    when (socialSection) {
+                                        SocialSection.Messages -> MessagesScreen(social, account.userId, names, openRoomId, onOpenRoom)
+                                        SocialSection.Friends -> FriendsScreen(social, account.userId, account.displayName, names)
+                                        SocialSection.Activity -> ActivityScreen(social, names)
+                                    }
+                                }
                             }
-                            else -> SignInScreen(social, openBrowser)
                         }
                     }
                 }
@@ -178,23 +189,41 @@ private fun SectionTabs(current: SocialSection, onSection: (SocialSection) -> Un
     }
 }
 
-/** Until the library exists: where anime will land, and how to get some. */
-@Composable
-private fun AnimeLibraryScreen(onExplore: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(40.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("Ta bibliothèque anime est vide", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = ShiroPalette.Paper)
-        Spacer(Modifier.height(8.dp))
-        Text("Trouve un anime dans Explorer et ajoute-le à ta bibliothèque.", fontSize = 14.sp, color = ShiroPalette.Mist)
-        Spacer(Modifier.height(16.dp))
-        androidx.compose.material3.TextButton(onClick = onExplore) { Text("Ouvrir Explorer", color = ShiroPalette.Paper, fontWeight = FontWeight.SemiBold) }
-    }
-}
-
 @Composable
 private fun MangaLibraryScreen() {
     Column(Modifier.fillMaxSize().padding(40.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Text("Les mangas arrivent sur PC après l'anime", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = ShiroPalette.Paper)
         Spacer(Modifier.height(8.dp))
         Text("Lecteur et extensions manga sont la prochaine grande étape.", fontSize = 14.sp, color = ShiroPalette.Mist)
+    }
+}
+
+/** Social screens need the Matrix account: its screen once signed in, the sign-in otherwise. */
+@Composable
+private fun SignedIn(
+    social: DesktopSocial,
+    signedIn: SocialSessionState.Authenticated?,
+    restoring: Boolean,
+    openBrowser: (String) -> Unit,
+    content: @Composable (SocialAccount, Names) -> Unit,
+) {
+    when {
+        signedIn != null -> {
+            val account = signedIn.account
+            content(account, rememberNames(social, account.userId, account.displayName))
+        }
+        restoring -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = ShiroPalette.Paper)
+        }
+        else -> SignInScreen(social, openBrowser)
+    }
+}
+
+@Composable
+private fun BackRow(onBack: () -> Unit) {
+    Row(Modifier.padding(start = 12.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.material3.IconButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour", tint = ShiroPalette.Paper)
+        }
     }
 }
