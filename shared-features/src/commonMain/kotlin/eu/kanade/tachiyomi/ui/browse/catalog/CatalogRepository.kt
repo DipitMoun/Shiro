@@ -199,7 +199,7 @@ class CatalogRepository(
         synchronized(cacheLock) { airingCache[key] }?.let { return it }
         // After a restart: what was saved on disk, if it is for the same works.
         return runCatching {
-            val raw = airingPrefs().getString(AIRING_PREF_PREFIX + key.hashCode(), null) ?: return null
+            val raw = AiringCacheStore.get(AIRING_PREF_PREFIX + key.hashCode()) ?: return null
             val obj = json.parseToJsonElement(raw).jsonObject
             val events = obj["events"]!!.jsonArray.map { e ->
                 val o = e.jsonObject
@@ -238,12 +238,10 @@ class CatalogRepository(
                     ),
                 )
             }
-            airingPrefs().edit().putString(AIRING_PREF_PREFIX + key.hashCode(), obj.toString()).apply()
+            AiringCacheStore.put(AIRING_PREF_PREFIX + key.hashCode(), obj.toString())
         }
     }
 
-    private fun airingPrefs() =
-        Injekt.get<android.app.Application>().getSharedPreferences("shiro_airing_cache", android.content.Context.MODE_PRIVATE)
 
     /**
      * Retrouve l'identifiant AniList à partir d'un identifiant MyAnimeList.

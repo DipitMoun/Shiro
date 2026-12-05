@@ -11,9 +11,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
-import coil3.compose.AsyncImage
-import eu.kanade.presentation.util.rememberResourceBitmapPainter
-import eu.kanade.tachiyomi.R
+import eu.kanade.presentation.util.RemoteImage
+import eu.kanade.presentation.util.coverErrorPainter
 
 enum class ItemCover(val ratio: Float) {
     Square(1f / 1f),
@@ -29,10 +28,10 @@ enum class ItemCover(val ratio: Float) {
         shape: Shape = MaterialTheme.shapes.extraSmall,
         onClick: (() -> Unit)? = null,
     ) {
-        AsyncImage(
+        RemoteImage(
             model = data,
             placeholder = ColorPainter(CoverPlaceholderColor),
-            error = rememberResourceBitmapPainter(id = R.drawable.cover_error),
+            error = coverErrorPainter(),
             contentDescription = contentDescription,
             modifier = modifier
                 .aspectRatio(ratio)

@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.more
 
+import eu.kanade.domain.ui.model.moreTab
 import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector

@@ -285,6 +285,7 @@ dependencies {
     implementation(projects.data)
     implementation(projects.domain)
     implementation(projects.presentationCore)
+    implementation(projects.sharedFeatures)
     implementation(projects.platformApi)
     implementation(projects.socialCore)
     implementation(projects.presentationWidget)

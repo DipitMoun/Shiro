@@ -10,13 +10,19 @@ plugins {
 
 kotlin {
     androidTarget()
+    jvm()
 
     applyDefaultHierarchyTemplate()
 
     sourceSets {
         commonMain {
             dependencies {
-                api(libs.moko.core)
+                val moko = libs.moko.core.get()
+                api("${moko.module}:${moko.version}") {
+                    // Same exclusions as :i18n (desktop only, never on Android).
+                    exclude(group = "com.ibm.icu")
+                    exclude(group = "org.apache.xmlgraphics")
+                }
             }
         }
     }
