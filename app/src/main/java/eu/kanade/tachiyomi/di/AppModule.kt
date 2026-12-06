@@ -353,6 +353,9 @@ class AppModule(val app: Application) : InjektModule {
                 ),
             )
         }
+        addSingletonFactory<eu.kanade.tachiyomi.ui.browse.catalog.CatalogExtraSources> {
+            eu.kanade.tachiyomi.ui.browse.catalog.TelegramCatalogSources()
+        }
         addSingletonFactory<eu.kanade.tachiyomi.ui.entries.anime.AnimeEntryPlatform> {
             eu.kanade.tachiyomi.ui.entries.anime.AndroidAnimeEntryPlatform()
         }

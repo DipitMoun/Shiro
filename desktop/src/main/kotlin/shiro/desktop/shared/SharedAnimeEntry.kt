@@ -41,15 +41,25 @@ import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Video
+import eu.kanade.tachiyomi.data.multisource.MultiSourceAnimeMapper
+import eu.kanade.tachiyomi.data.multisource.MultiSourceAnimeSource
+import eu.kanade.tachiyomi.data.multisource.MultiSourceMappingSummary
+import eu.kanade.tachiyomi.data.multisource.summary
 import eu.kanade.tachiyomi.ui.entries.anime.AnimeScreenModel
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import shiro.desktop.anime.Playback
 import shiro.desktop.anime.toText
 import shiro.extensions.EpisodeVideos
 import shiro.extensions.HosterVideos
 import shiro.library.AnimeLibrary
 import tachiyomi.domain.items.episode.model.Episode
+import tachiyomi.domain.source.anime.service.AnimeSourceManager
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import tachiyomi.presentation.core.components.material.Scaffold
 
 /**
@@ -71,6 +81,9 @@ fun SharedAnimeEntry(
     val state by screenModel.state.collectAsState()
     var playing by remember(animeId) { mutableStateOf<Episode?>(null) }
     val scope = rememberCoroutineScope()
+    var mapping by remember(animeId) { mutableStateOf<MultiSourceMappingSummary?>(null) }
+    // Completes with the reason nothing can play, or null once the episodes can be played.
+    val mappingDone = remember(animeId) { CompletableDeferred<String?>() }
 
     TachiyomiTheme {
         val success = state as? AnimeScreenModel.State.Success
@@ -81,6 +94,37 @@ fun SharedAnimeEntry(
                 }
             }
             return@TachiyomiTheme
+        }
+
+        // A multi-source work plays through the episodes mapped to the installed sources:
+        // the mapping runs when the work opens, as the phone does in its sources sheet.
+        LaunchedEffect(animeId) {
+            if (success.source.id != MultiSourceAnimeSource.ID) {
+                mappingDone.complete(null)
+                return@LaunchedEffect
+            }
+            if (Injekt.get<AnimeSourceManager>().getAll().isEmpty()) {
+                mappingDone.complete(NO_EXTENSION)
+                return@LaunchedEffect
+            }
+            val mapper = MultiSourceAnimeMapper()
+            val url = success.anime.url
+            // An empty mapping is not kept: an extension may have been added since.
+            val cached = mapper.cached(url)?.takeIf { it.assignedEpisodes > 0 }
+            if (cached != null) {
+                mapping = cached.summary()
+                mappingDone.complete(null)
+                return@LaunchedEffect
+            }
+            mapping = MultiSourceMappingSummary(loading = true, totalEpisodes = 0, assignedEpisodes = 0, complete = false)
+            val result = withContext(Dispatchers.IO) { runCatching { mapper.map(url, emptySet()) } }
+            val report = result.getOrNull()?.report
+            mapping = report?.summary()
+                ?: MultiSourceMappingSummary(loading = false, totalEpisodes = 0, assignedEpisodes = 0, complete = false)
+            mappingDone.complete(
+                result.exceptionOrNull()?.toText()
+                    ?: result.getOrNull()?.error,
+            )
         }
 
         fun play(episode: Episode, video: Video) {
@@ -98,6 +142,7 @@ fun SharedAnimeEntry(
             state = success,
             snackbarHostState = screenModel.snackbarHostState,
             nextUpdate = success.anime.expectedNextUpdate,
+            sourceMapping = mapping,
             isTabletUi = true,
             episodeSwipeStartAction = screenModel.episodeSwipeStartAction,
             episodeSwipeEndAction = screenModel.episodeSwipeEndAction,
@@ -142,6 +187,7 @@ fun SharedAnimeEntry(
             PlayerChoice(
                 source = success.source,
                 episode = episode,
+                ready = mappingDone,
                 onDismiss = { playing = null },
                 onPlay = { video -> scope.launch(Dispatchers.Main) { play(episode, video) } },
             )
@@ -151,12 +197,25 @@ fun SharedAnimeEntry(
 
 /** Players offered by the source for an episode, grouped by host. */
 @Composable
-private fun PlayerChoice(source: AnimeSource, episode: Episode, onDismiss: () -> Unit, onPlay: (Video) -> Unit) {
+private fun PlayerChoice(
+    source: AnimeSource,
+    episode: Episode,
+    ready: Deferred<String?>,
+    onDismiss: () -> Unit,
+    onPlay: (Video) -> Unit,
+) {
     var groups by remember(episode.id) { mutableStateOf<Result<List<HosterVideos>>?>(null) }
     var attempt by remember(episode.id) { mutableStateOf(0) }
+    var blocked by remember(episode.id) { mutableStateOf(false) }
     LaunchedEffect(episode.id, attempt) {
         groups = null
-        groups = runCatching { EpisodeVideos.load(source, episode.toSEpisode()) }
+        val reason = ready.await()
+        blocked = reason != null
+        groups = if (reason != null) {
+            Result.failure(IllegalStateException(reason))
+        } else {
+            runCatching { EpisodeVideos.load(source, episode.toSEpisode()) }
+        }
     }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -169,7 +228,7 @@ private fun PlayerChoice(source: AnimeSource, episode: Episode, onDismiss: () ->
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                         Text("Recherche des lecteurs…", Modifier.padding(start = 12.dp))
                     }
-                    result.isFailure -> Text(result.exceptionOrNull()!!.toText())
+                    result.isFailure -> Text(result.exceptionOrNull()!!.playerError(source))
                     else -> {
                         val usable = result.getOrThrow().filter { it.videos.isNotEmpty() }
                         if (usable.isEmpty()) Text("Aucun lecteur ne répond pour cet épisode.")
@@ -198,7 +257,7 @@ private fun PlayerChoice(source: AnimeSource, episode: Episode, onDismiss: () ->
             }
         },
         confirmButton = {
-            if (groups?.isFailure == true) TextButton(onClick = { attempt++ }) { Text("Réessayer") }
+            if (groups?.isFailure == true && !blocked) TextButton(onClick = { attempt++ }) { Text("Réessayer") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Fermer") } },
     )
@@ -211,3 +270,14 @@ private fun Episode.toSEpisode(): SEpisode = SEpisode.create().also {
     it.episode_number = episodeNumber.toFloat()
     it.scanlator = scanlator
 }
+
+// The multi-source messages are written for the user (no source mapped, sources tried).
+private fun Throwable.playerError(source: AnimeSource): String =
+    if (source.id == MultiSourceAnimeSource.ID && this is IllegalStateException && !message.isNullOrBlank()) {
+        message!!
+    } else {
+        toText()
+    }
+
+private const val NO_EXTENSION =
+    "Aucune extension installée. Ajoute-en dans Explorer, Sources et extensions, pour lire les épisodes."

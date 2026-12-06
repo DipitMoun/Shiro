@@ -6,9 +6,6 @@ import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.data.multisource.MultiSourceAnimeSource
 import eu.kanade.tachiyomi.data.multisource.MultiSourceDebugLog
-import eu.kanade.tachiyomi.data.telegram.saved.TelegramSavedKind
-import eu.kanade.tachiyomi.data.telegram.saved.TelegramSavedWorkStore
-import eu.kanade.tachiyomi.data.telegram.source.TelegramAnimeSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,7 +18,6 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import tachiyomi.domain.source.anime.service.AnimeSourceManager
-import tachiyomi.source.local.entries.anime.LocalAnimeSource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.util.Collections
@@ -37,7 +33,7 @@ import kotlin.math.roundToInt
 class CatalogSourceResolver(
     private val sourceManager: AnimeSourceManager = Injekt.get(),
     private val sourcePreferences: SourcePreferences = Injekt.get(),
-    private val savedStore: TelegramSavedWorkStore = Injekt.get(),
+    private val extraSources: CatalogExtraSources = Injekt.get(),
 ) {
     private val semaphore = Semaphore(4)
     private val coverageSemaphore = Semaphore(6)
@@ -64,7 +60,9 @@ class CatalogSourceResolver(
                 }
             }
 
-            val telegramMatches = resolveTelegram(work, episode)
+            val telegramMatches = extraSources.matches(work, episode) { title ->
+                titleScore(title, work) >= MIN_TITLE_SCORE && seasonCompatible(title, work)
+            }
 
             (extensionMatches.toList() + telegramMatches)
                 .distinctBy { it.animeId ?: "${it.sourceId}:${it.sourceAnime?.url}" }
@@ -84,8 +82,8 @@ class CatalogSourceResolver(
             val sources = enabledSources()
                 .filter {
                     it.id != MultiSourceAnimeSource.ID &&
-                        it.id != LocalAnimeSource.ID &&
-                        it.id != TelegramAnimeSource.ID &&
+                        it.id != LOCAL_SOURCE_ID &&
+                        it.id !in extraSources.excludedSourceIds &&
                         (selectedSourceIds == null || it.id in selectedSourceIds)
                 }
                 .sortedWith(
@@ -308,36 +306,6 @@ class CatalogSourceResolver(
         return null
     }
 
-    private fun resolveTelegram(work: CatalogWork, episode: Int): List<CatalogSourceMatch> {
-        return savedStore.snapshot()
-            .asSequence()
-            .filter { it.kind == TelegramSavedKind.VIDEO && it.libraryId != null }
-            .filter { titleScore(it.title, work) >= MIN_TITLE_SCORE }
-            .filter { seasonCompatible(it.title, work) }
-            .filter { saved ->
-                saved.files.any { file ->
-                    val start = file.episode
-                    start != null && episode >= start && episode <= (file.episodeEnd ?: start)
-                } ||
-                    saved.files.singleOrNull()?.episode == null
-            }
-            .mapNotNull { saved ->
-                val libraryId = saved.libraryId ?: return@mapNotNull null
-                val file = saved.files.firstOrNull { candidate ->
-                    val start = candidate.episode
-                    start != null && episode >= start && episode <= (candidate.episodeEnd ?: start)
-                } ?: saved.files.singleOrNull()?.takeIf { it.episode == null }
-                CatalogSourceMatch(
-                    animeId = libraryId,
-                    sourceName = "Telegram · ${saved.title}",
-                    animeTitle = saved.title,
-                    episodeName = file?.fileName ?: "Épisode $episode",
-                    isTelegram = true,
-                )
-            }
-            .toList()
-    }
-
     private fun titleScore(sourceTitle: String, work: CatalogWork): Double {
         var score = maxOf(
             similarity(sourceTitle, work.title),
@@ -432,6 +400,7 @@ class CatalogSourceResolver(
     }
 
     private companion object {
+        const val LOCAL_SOURCE_ID = 0L
         const val SOURCE_TIMEOUT_MS = 15_000L
         const val TOTAL_TIMEOUT_MS = 30_000L
         const val COVERAGE_SOURCE_TIMEOUT_MS = 15_000L
@@ -454,5 +423,24 @@ class CatalogSourceResolver(
         val SHORT_SEASON = Regex("(?i)(?:^|\\s)S(\\d{1,2})(?:\\s|$)")
         val BRACKETED_CONTENT = Regex("\\([^)]*\\)|\\[[^]]*]")
         val TRAILING_NUMBER = Regex("(?i)\\s(\\d{1,2})$")
+    }
+}
+
+/**
+ * Works found outside the extensions (the Telegram videos saved on Android) and the sources the
+ * coverage must skip. The desktop has none.
+ */
+interface CatalogExtraSources {
+    val excludedSourceIds: Set<Long>
+
+    /** Matches for [episode]; [accepts] says whether a title fits the work (title and season). */
+    fun matches(work: CatalogWork, episode: Int, accepts: (String) -> Boolean): List<CatalogSourceMatch>
+
+    companion object {
+        val None = object : CatalogExtraSources {
+            override val excludedSourceIds = emptySet<Long>()
+            override fun matches(work: CatalogWork, episode: Int, accepts: (String) -> Boolean) =
+                emptyList<CatalogSourceMatch>()
+        }
     }
 }

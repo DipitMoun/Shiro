@@ -165,6 +165,7 @@ object SharedScreensModule {
         Injekt.addSingleton(MultiSourceWorkStore(FilePreferenceStore(File(dataDir, "settings/multi_source_works.properties"))))
         Injekt.addSingleton(MultiSourceMappingStore(FilePreferenceStore(File(dataDir, "settings/multi_source_mappings.properties"))))
         Injekt.addSingleton<MultiSourceMedia>(DesktopMultiSourceMedia())
+        Injekt.addSingleton<eu.kanade.tachiyomi.ui.browse.catalog.CatalogExtraSources>(eu.kanade.tachiyomi.ui.browse.catalog.CatalogExtraSources.None)
         Injekt.addSingletonFactory { NetworkToLocalAnime(Injekt.get(), Injekt.get()) }
         Injekt.addSingletonFactory { MultiSourceWorkOpener(Injekt.get(), Injekt.get()) }
 
