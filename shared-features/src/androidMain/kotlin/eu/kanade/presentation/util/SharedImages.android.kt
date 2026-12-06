@@ -61,3 +61,6 @@ actual fun updatesOutlineIcon(): ImageVector = ImageVector.vectorResource(R.draw
 
 @Composable
 actual fun telegramBannerPainter(): Painter = painterResource(R.drawable.telegram_baniere)
+
+@Composable
+actual fun donePreviousIcon(): ImageVector = ImageVector.vectorResource(R.drawable.ic_done_prev_24dp)

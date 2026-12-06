@@ -43,3 +43,7 @@ expect fun updatesOutlineIcon(): ImageVector
 /** Picture of the built-in Telegram source card. */
 @Composable
 expect fun telegramBannerPainter(): Painter
+
+/** "Mark previous as seen" icon. */
+@Composable
+expect fun donePreviousIcon(): ImageVector

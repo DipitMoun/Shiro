@@ -33,7 +33,7 @@ actual fun pluralStringResource(resource: PluralsResource, count: Int, vararg ar
  * does not ship ICU (14 MB), so the form is picked here with the CLDR rules of the main app
  * languages; any other language uses one/other, and a missing form falls back to `key.other`.
  */
-internal fun pluralMessage(resource: PluralsResource, count: Int, locale: Locale): String {
+fun pluralMessage(resource: PluralsResource, count: Int, locale: Locale): String {
     val bundle = resource.resourcesClassLoader.getResourceBundle(resource.bundleName, locale)
     val form = "${resource.key}.${pluralCategory(locale.language, count)}"
     return if (bundle.containsKey(form)) bundle.getString(form) else bundle.getString("${resource.key}.other")

@@ -1,8 +1,7 @@
 package eu.kanade.tachiyomi.util.lang
 
-import android.content.Context
-import tachiyomi.core.common.i18n.pluralStringResource
-import tachiyomi.core.common.i18n.stringResource
+import eu.kanade.shared.i18n.localize
+import eu.kanade.shared.i18n.localizePlural
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import java.text.DateFormat
@@ -45,7 +44,6 @@ fun Instant.toLocalDate(zoneId: ZoneId = ZoneId.systemDefault()): LocalDate {
 }
 
 fun LocalDate.toRelativeString(
-    context: Context,
     relative: Boolean = true,
     dateFormat: DateTimeFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT),
 ): String {
@@ -56,13 +54,13 @@ fun LocalDate.toRelativeString(
     val difference = ChronoUnit.DAYS.between(this, now)
     return when {
         difference < -7 -> dateFormat.format(this)
-        difference < 0 -> context.pluralStringResource(
+        difference < 0 -> localizePlural(
             MR.plurals.upcoming_relative_time,
             difference.toInt().absoluteValue,
             difference.toInt().absoluteValue,
         )
-        difference < 1 -> context.stringResource(MR.strings.relative_time_today)
-        difference < 7 -> context.pluralStringResource(
+        difference < 1 -> localize(MR.strings.relative_time_today)
+        difference < 7 -> localizePlural(
             MR.plurals.relative_time,
             difference.toInt(),
             difference.toInt(),
@@ -73,7 +71,6 @@ fun LocalDate.toRelativeString(
 
 // For use in chapter/episode release time
 fun LocalDateTime.toRelativeString(
-    context: Context,
     relative: Boolean = true,
     dateFormat: DateTimeFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT),
 ): String {
@@ -85,7 +82,7 @@ fun LocalDateTime.toRelativeString(
     val dateDifference = ChronoUnit.DAYS.between(this.toLocalDate(), now.toLocalDate())
     return when {
         timeDifference < -7 -> dateFormat.format(this)
-        timeDifference < 0 -> context.pluralStringResource(
+        timeDifference < 0 -> localizePlural(
             MR.plurals.upcoming_relative_time,
             dateDifference.toInt().absoluteValue,
             dateDifference.toInt().absoluteValue,
@@ -93,7 +90,7 @@ fun LocalDateTime.toRelativeString(
         timeDifference < 1 -> {
             val hourDifference = ChronoUnit.HOURS.between(this, now)
             when {
-                hourDifference < 0 -> context.pluralStringResource(
+                hourDifference < 0 -> localizePlural(
                     AYMR.plurals.upcoming_relative_time_hours,
                     hourDifference.toInt().absoluteValue,
                     hourDifference.toInt().absoluteValue,
@@ -101,27 +98,27 @@ fun LocalDateTime.toRelativeString(
                 hourDifference < 1 -> {
                     val minuteDifference = ChronoUnit.MINUTES.between(this, now)
                     when {
-                        minuteDifference < 0 -> context.pluralStringResource(
+                        minuteDifference < 0 -> localizePlural(
                             AYMR.plurals.upcoming_relative_time_minutes,
                             minuteDifference.toInt().absoluteValue,
                             minuteDifference.toInt().absoluteValue,
                         )
-                        minuteDifference == 0L -> context.stringResource(AYMR.strings.relative_time_now)
-                        else -> context.pluralStringResource(
+                        minuteDifference == 0L -> localize(AYMR.strings.relative_time_now)
+                        else -> localizePlural(
                             AYMR.plurals.relative_time_minutes,
                             minuteDifference.toInt(),
                             minuteDifference.toInt(),
                         )
                     }
                 }
-                else -> context.pluralStringResource(
+                else -> localizePlural(
                     AYMR.plurals.relative_time_hours,
                     hourDifference.toInt(),
                     hourDifference.toInt(),
                 )
             }
         }
-        timeDifference < 7 -> context.pluralStringResource(
+        timeDifference < 7 -> localizePlural(
             MR.plurals.relative_time,
             dateDifference.toInt(),
             dateDifference.toInt(),

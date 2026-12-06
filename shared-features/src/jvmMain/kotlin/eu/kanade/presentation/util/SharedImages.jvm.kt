@@ -118,3 +118,6 @@ actual fun telegramBannerPainter(): Painter = remember {
         ?: error("Missing drawable/telegram_baniere.jpg in shared-features jvm resources")
     BitmapPainter(stream.use { it.readBytes() }.let { org.jetbrains.skia.Image.makeFromEncoded(it).toComposeImageBitmap() })
 }
+
+@Composable
+actual fun donePreviousIcon(): ImageVector = drawableVector("ic_done_prev_24dp")

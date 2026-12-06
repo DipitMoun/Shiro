@@ -2,7 +2,6 @@ package eu.kanade.presentation.components
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.tachiyomi.util.lang.toRelativeString
 import tachiyomi.i18n.MR
@@ -45,14 +44,12 @@ fun relativeDateTimeText(
 fun relativeDateText(
     localDate: LocalDate?,
 ): String {
-    val context = LocalContext.current
 
     val preferences = remember { Injekt.get<UiPreferences>() }
     val relativeTime = remember { preferences.relativeTime().get() }
     val dateFormat = remember { UiPreferences.dateFormat(preferences.dateFormat().get()) }
 
     return localDate?.toRelativeString(
-        context = context,
         relative = relativeTime,
         dateFormat = dateFormat,
     )
@@ -64,14 +61,12 @@ fun relativeDateText(
 fun relativeDateTimeText(
     localDateTime: LocalDateTime?,
 ): String {
-    val context = LocalContext.current
 
     val preferences = remember { Injekt.get<UiPreferences>() }
     val relativeTime = remember { preferences.relativeTime().get() }
     val dateFormat = remember { UiPreferences.dateFormat(preferences.dateFormat().get()) }
 
     return localDateTime?.toRelativeString(
-        context = context,
         relative = relativeTime,
         dateFormat = dateFormat,
     )

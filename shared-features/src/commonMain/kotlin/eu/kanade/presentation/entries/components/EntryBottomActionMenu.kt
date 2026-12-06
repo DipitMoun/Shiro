@@ -33,9 +33,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.vectorResource
+import eu.kanade.presentation.util.donePreviousIcon
 import androidx.compose.ui.unit.dp
-import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Job
@@ -175,7 +174,7 @@ fun EntryBottomActionMenu(
                     }
                     ActionMenuButton(
                         title = stringResource(previousUnviewed),
-                        icon = ImageVector.vectorResource(R.drawable.ic_done_prev_24dp),
+                        icon = donePreviousIcon(),
                         toConfirm = confirm[6],
                         onLongClick = { onLongClickItem(6) },
                         onClick = onMarkPreviousAsViewedClicked,
