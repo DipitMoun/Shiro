@@ -2,6 +2,7 @@ package shiro.desktop.shared
 
 import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
+import eu.kanade.tachiyomi.data.multisource.MultiSourceAnimeSource
 import eu.kanade.tachiyomi.source.CatalogueSource
 import eu.kanade.tachiyomi.source.MangaSource
 import eu.kanade.tachiyomi.source.online.HttpSource
@@ -24,7 +25,9 @@ class DesktopAnimeSourceManager(private val host: ExtensionHost) : AnimeSourceMa
     override val isInitialized: StateFlow<Boolean> = MutableStateFlow(true)
     override val sources: Flow<List<AnimeSource>> = host.installed.map { host.sources }
 
-    override fun get(sourceKey: Long): AnimeSource? = host.source(sourceKey)
+    // The multi-source work adapter is built in, as on Android: a catalog work opens through it.
+    override fun get(sourceKey: Long): AnimeSource? =
+        if (sourceKey == MultiSourceAnimeSource.ID) MultiSourceAnimeSource else host.source(sourceKey)
 
     override fun getOrStub(sourceKey: Long): AnimeSource =
         get(sourceKey) ?: stubs.getOrPut(sourceKey) { StubAnimeSource(id = sourceKey, lang = "", name = "") }

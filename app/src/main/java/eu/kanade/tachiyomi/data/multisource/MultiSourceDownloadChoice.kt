@@ -13,19 +13,6 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlin.math.abs
 
-/** Names of the hosters exposed by a multi-source work: "Source · Hoster". */
-object MultiSourceHosterNames {
-    private const val SEPARATOR = " · "
-
-    fun compose(sourceName: String, hosterName: String) = "$sourceName$SEPARATOR$hosterName"
-
-    /** @return (source name or null, hoster name) */
-    fun split(name: String): Pair<String?, String> {
-        val index = name.indexOf(SEPARATOR)
-        return if (index < 0) null to name else name.substring(0, index) to name.substring(index + SEPARATOR.length)
-    }
-}
-
 /** What the user picked for a work, reused by grouped downloads of that work. */
 @Serializable
 data class MultiSourceDownloadChoice(

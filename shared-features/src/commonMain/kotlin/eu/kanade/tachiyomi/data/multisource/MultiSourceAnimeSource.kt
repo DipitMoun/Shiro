@@ -15,7 +15,6 @@ import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.animesource.online.ParsedAnimeHttpSource
 import eu.kanade.tachiyomi.data.media.EpisodeMediaValidator
-import eu.kanade.tachiyomi.data.media.MediaDurationProbe
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -26,12 +25,11 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import eu.kanade.tachiyomi.data.multisource.resolver.WebViewMediaResolver
 import eu.kanade.tachiyomi.ui.browse.catalog.CatalogWork
 import eu.kanade.tachiyomi.ui.browse.catalog.preferredTitle
-import logcat.LogPriority
+import tachiyomi.core.common.util.system.LogLevel
 import okhttp3.Headers
-import tachiyomi.core.common.util.system.logcat
+import tachiyomi.core.common.util.system.log
 import tachiyomi.domain.source.anime.service.AnimeSourceManager
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -62,7 +60,8 @@ object MultiSourceAnimeSource : AnimeSource {
     private val sourceManager: AnimeSourceManager
         get() = Injekt.get()
 
-    private val webViewResolver: WebViewMediaResolver by lazy { WebViewMediaResolver() }
+    private val platformMedia: MultiSourceMedia
+        get() = Injekt.get()
 
     override suspend fun getPopularAnime(page: Int): AnimesPage = AnimesPage(emptyList(), false)
 
@@ -129,7 +128,7 @@ object MultiSourceAnimeSource : AnimeSource {
             episodeNumber = episodeNumber,
         )
         if (primary == null) {
-            logcat(LogPriority.WARN) {
+            log(LogLevel.WARN) {
                 "Multi-source: aucun mapping pour ${episode.url} (épisode ${episode.episode_number})"
             }
             throw IllegalStateException(
@@ -178,7 +177,7 @@ object MultiSourceAnimeSource : AnimeSource {
         }
 
         val tried = refs.joinToString { it.sourceName }.ifBlank { "aucune source" }
-        logcat(LogPriority.WARN) {
+        log(LogLevel.WARN) {
             "Multi-source: aucune vidéo exploitable pour ${episode.url}. Sources essayées : $tried"
         }
         throw IllegalStateException(
@@ -253,12 +252,12 @@ object MultiSourceAnimeSource : AnimeSource {
             source.headers.toMultimap().mapValues { (_, values) -> values.firstOrNull().orEmpty() }
         }.getOrDefault(emptyMap())
 
-        logcat(LogPriority.INFO) {
+        log(LogLevel.INFO) {
             "Multi-source: résolution WebView pour ${ref.sourceName} -> $pageUrl"
         }
-        val media = runCatching { webViewResolver.resolve(pageUrl, headers) }
+        val media = runCatching { platformMedia.resolvePage(pageUrl, headers) }
             .onFailure {
-                logcat(LogPriority.WARN, it) {
+                log(LogLevel.WARN, it) {
                     "Multi-source: WebView impossible pour ${ref.sourceName}"
                 }
             }
@@ -268,7 +267,7 @@ object MultiSourceAnimeSource : AnimeSource {
             "webview ${ref.sourceName} media=${media.size} urls=${media.joinToString(" | ") { it.url }}",
         )
         if (media.isEmpty()) {
-            logcat(LogPriority.WARN) {
+            log(LogLevel.WARN) {
                 "Multi-source: WebView n'a trouvé aucune vidéo sur ${ref.sourceName}"
             }
             return emptyList()
@@ -281,7 +280,7 @@ object MultiSourceAnimeSource : AnimeSource {
         val orderedMedia = coroutineScope {
             media
                 .map { item ->
-                    async { item to MediaDurationProbe.probeDuration(item.url, item.headers) }
+                    async { item to platformMedia.probeDuration(item.url, item.headers) }
                 }
                 .awaitAll()
                 .filter { (_, duration) ->
@@ -290,7 +289,7 @@ object MultiSourceAnimeSource : AnimeSource {
                 .sortedByDescending { (_, duration) -> duration ?: 0L }
         }
         if (orderedMedia.isEmpty()) {
-            logcat(LogPriority.INFO) {
+            log(LogLevel.INFO) {
                 "Multi-source: tous les médias WebView trop courts sur ${ref.sourceName}"
             }
             return emptyList()
@@ -310,7 +309,7 @@ object MultiSourceAnimeSource : AnimeSource {
         }
         if (videos.isEmpty()) return emptyList()
 
-        logcat(LogPriority.INFO) {
+        log(LogLevel.INFO) {
             "Multi-source: ${videos.size} vidéo(s) WebView trouvée(s) sur ${ref.sourceName}"
         }
         return videos.toHosterList()
@@ -330,7 +329,7 @@ object MultiSourceAnimeSource : AnimeSource {
     private suspend fun resolveHosters(ref: MultiSourceEpisodeRef): List<Hoster> {
         val source = sourceManager.get(ref.sourceId)
         if (source == null) {
-            logcat(LogPriority.WARN) {
+            log(LogLevel.WARN) {
                 "Multi-source: source ${ref.sourceId} (${ref.sourceName}) indisponible"
             }
             return emptyList()
@@ -349,7 +348,7 @@ object MultiSourceAnimeSource : AnimeSource {
             // actuelle à la source avant de passer à la source suivante.
             val currentEpisode = findCurrentEpisode(source, ref)
             if (currentEpisode != null && currentEpisode.url != sourceEpisode.url) {
-                logcat(LogPriority.INFO) {
+                log(LogLevel.INFO) {
                     "Multi-source: épisode actualisé sur ${source.name} " +
                         "(${sourceEpisode.url} -> ${currentEpisode.url})"
                 }
@@ -364,7 +363,7 @@ object MultiSourceAnimeSource : AnimeSource {
                 "videos=${hosters.sumOf { it.videoList?.size ?: 0 }}",
         )
         if (hosters.isEmpty()) {
-            logcat(LogPriority.WARN) {
+            log(LogLevel.WARN) {
                 "Multi-source: aucune vidéo via ${source.name} pour ${ref.episodeUrl}"
             }
         }
@@ -380,7 +379,7 @@ object MultiSourceAnimeSource : AnimeSource {
                 withTimeoutOrNull(HOSTER_LIST_TIMEOUT_MS) { source.getHosterList(sourceEpisode) }
             }
                 .onFailure {
-                    logcat(LogPriority.WARN, it) {
+                    log(LogLevel.WARN, it) {
                         "Multi-source: hosters indisponibles via ${source.name} pour ${sourceEpisode.url}"
                     }
                 }
@@ -399,7 +398,7 @@ object MultiSourceAnimeSource : AnimeSource {
                             val resolvedVideos = withTimeoutOrNull(HOSTER_VIDEOS_TIMEOUT_MS) {
                                 val videos = hoster.videoList ?: runCatching { source.getVideoList(hoster) }
                                     .onFailure {
-                                        logcat(LogPriority.WARN, it) {
+                                        log(LogLevel.WARN, it) {
                                             "Multi-source: vidéos indisponibles pour ${hoster.hosterName} via ${source.name}"
                                         }
                                     }
@@ -408,7 +407,7 @@ object MultiSourceAnimeSource : AnimeSource {
                                 resolveVideos(source, videos)
                             }.orEmpty()
                             val videos = hoster.videoList.orEmpty()
-                            logcat(LogPriority.DEBUG) {
+                            log(LogLevel.DEBUG) {
                                 "Multi-source: ${source.name}/${hoster.hosterName} vidéos=" +
                                     "${videos.size} résolues=${resolvedVideos.size}"
                             }
@@ -426,14 +425,14 @@ object MultiSourceAnimeSource : AnimeSource {
 
         val fallbackVideos = runCatching { source.getVideoList(sourceEpisode) }
             .onFailure {
-                logcat(LogPriority.WARN, it) {
+                log(LogLevel.WARN, it) {
                     "Multi-source: fallback vidéo impossible via ${source.name} pour ${sourceEpisode.url}"
                 }
             }
             .getOrNull()
             .orEmpty()
         val resolvedFallback = resolveVideos(source, fallbackVideos)
-        logcat(LogPriority.DEBUG) {
+        log(LogLevel.DEBUG) {
             "Multi-source: ${source.name} fallback vidéos=${fallbackVideos.size} " +
                 "résolues=${resolvedFallback.size}"
         }
@@ -484,7 +483,7 @@ object MultiSourceAnimeSource : AnimeSource {
             }
         }
             .onFailure {
-                logcat(LogPriority.WARN, it) {
+                log(LogLevel.WARN, it) {
                     "Multi-source: impossible d'actualiser l'épisode ${ref.episodeNumber} sur ${source.name}"
                 }
             }

@@ -1,8 +1,5 @@
 package eu.kanade.tachiyomi.data.multisource
 
-import android.app.Application
-import uy.kohesive.injekt.Injekt
-import uy.kohesive.injekt.api.get
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -15,8 +12,7 @@ import java.util.Locale
 object MultiSourceDebugLog {
     private const val MAX_SIZE_BYTES = 2L * 1024 * 1024
 
-    private val application: Application by lazy { Injekt.get() }
-    private val file: File by lazy { File(application.filesDir, "multisource-debug.log") }
+    private val file: File by lazy { multiSourceDebugLogFile() }
     private val formatter = SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US)
 
     @Synchronized
@@ -28,3 +24,6 @@ object MultiSourceDebugLog {
         }
     }
 }
+
+/** Where the log lives: the app files dir on Android, the data dir on desktop. */
+internal expect fun multiSourceDebugLogFile(): File

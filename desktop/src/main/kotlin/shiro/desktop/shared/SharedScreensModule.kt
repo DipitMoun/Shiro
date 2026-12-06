@@ -7,6 +7,11 @@ import eu.kanade.presentation.library.LibraryPlatform
 import eu.kanade.presentation.util.DesktopImageLoader
 import eu.kanade.shared.SharedDesktop
 import eu.kanade.tachiyomi.data.collection.CollectionMetadataManager
+import eu.kanade.tachiyomi.data.multisource.MultiSourceMappingStore
+import eu.kanade.tachiyomi.data.multisource.MultiSourceMedia
+import eu.kanade.tachiyomi.data.multisource.MultiSourceWorkOpener
+import eu.kanade.tachiyomi.data.multisource.MultiSourceWorkStore
+import tachiyomi.domain.entries.anime.interactor.NetworkToLocalAnime
 import eu.kanade.tachiyomi.ui.library.anime.AnimeLibraryPlatform
 import eu.kanade.tachiyomi.ui.library.manga.MangaLibraryPlatform
 import shiro.desktop.anime.Covers
@@ -121,6 +126,13 @@ object SharedScreensModule {
         Injekt.addSingletonFactory { SetMangaDisplayMode(Injekt.get()) }
         Injekt.addSingletonFactory { SetSortModeForMangaCategory(Injekt.get(), Injekt.get()) }
         Injekt.addSingleton<MangaLibraryPlatform>(DesktopMangaLibraryPlatform(Injekt.get(), Injekt.get()))
+
+        // Multi-source works (catalog works played through every extension), as on Android.
+        Injekt.addSingleton(MultiSourceWorkStore(FilePreferenceStore(File(dataDir, "settings/multi_source_works.properties"))))
+        Injekt.addSingleton(MultiSourceMappingStore(FilePreferenceStore(File(dataDir, "settings/multi_source_mappings.properties"))))
+        Injekt.addSingleton<MultiSourceMedia>(DesktopMultiSourceMedia())
+        Injekt.addSingletonFactory { NetworkToLocalAnime(Injekt.get(), Injekt.get()) }
+        Injekt.addSingletonFactory { MultiSourceWorkOpener(Injekt.get(), Injekt.get()) }
 
         // Shared services
         Injekt.addSingleton<LibraryPlatform>(DesktopLibraryPlatform())

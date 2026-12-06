@@ -1,6 +1,10 @@
 package shiro.desktop.shared
 
 import eu.kanade.shared.model.dispose
+import eu.kanade.tachiyomi.data.multisource.MultiSourceAnimeSource
+import eu.kanade.tachiyomi.data.multisource.MultiSourceWorkOpener
+import eu.kanade.tachiyomi.data.multisource.MultiSourceWorkStore
+import eu.kanade.tachiyomi.ui.browse.catalog.CatalogWork
 import eu.kanade.tachiyomi.ui.library.anime.AnimeLibraryScreenModel
 import eu.kanade.tachiyomi.ui.library.manga.MangaLibraryScreenModel
 import io.kotest.matchers.shouldBe
@@ -22,6 +26,7 @@ import tachiyomi.domain.entries.anime.repository.AnimeRepository
 import tachiyomi.domain.entries.manga.model.Manga
 import tachiyomi.domain.entries.manga.model.MangaUpdate
 import tachiyomi.domain.entries.manga.repository.MangaRepository
+import tachiyomi.domain.source.anime.service.AnimeSourceManager
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.File
@@ -60,6 +65,19 @@ class SharedScreensModuleTest {
         } finally {
             model.dispose()
         }
+    }
+
+    @Test
+    fun `a catalog work opens as a multi-source anime with its details kept`() = runBlocking<Unit> {
+        val work = CatalogWork(id = "anilist:154587", title = "Frieren", episodes = 28, synopsis = "Apres la quete")
+
+        val animeId = Injekt.get<MultiSourceWorkOpener>().open(work)
+
+        val anime = Injekt.get<AnimeRepository>().getAnimeById(animeId)
+        anime.source shouldBe MultiSourceAnimeSource.ID
+        anime.title shouldBe "Frieren"
+        Injekt.get<MultiSourceWorkStore>().get(anime.url)?.episodes shouldBe 28
+        Injekt.get<AnimeSourceManager>().get(anime.source) shouldBe MultiSourceAnimeSource
     }
 
     companion object {

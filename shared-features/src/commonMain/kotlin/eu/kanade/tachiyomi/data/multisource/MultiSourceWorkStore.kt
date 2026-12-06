@@ -1,7 +1,7 @@
 package eu.kanade.tachiyomi.data.multisource
 
-import android.content.Context
 import eu.kanade.tachiyomi.ui.browse.catalog.CatalogWork
+import tachiyomi.core.common.preference.PreferenceStore
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -12,8 +12,10 @@ import kotlinx.serialization.json.Json
  * complètes restent disponibles après redémarrage, notamment pour une œuvre
  * ajoutée à la bibliothèque.
  */
-class MultiSourceWorkStore(context: Context) {
-    private val prefs = context.getSharedPreferences("multi_source_works", Context.MODE_PRIVATE)
+class MultiSourceWorkStore(
+    /** Android: the "multi_source_works" shared preferences file. */
+    private val prefs: PreferenceStore,
+) {
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -31,26 +33,21 @@ class MultiSourceWorkStore(context: Context) {
         } else {
             work
         }
-        prefs.edit().putString(url, json.encodeToString(stored)).apply()
+        prefs.getString(url).set(json.encodeToString(stored))
         return url
     }
 
     fun get(url: String): CatalogWork? {
-        val raw = prefs.getString(url, null) ?: return null
+        val raw = prefs.getString(url).takeIf { it.isSet() }?.get() ?: return null
         return runCatching { json.decodeFromString<CatalogWork>(raw) }.getOrNull()
     }
 
     /** Source choisie manuellement pour une œuvre (null = automatique). */
-    fun preferredSource(url: String): Long? = prefs.getLong("$url$SOURCE_SUFFIX", -1L).takeIf { it > 0L }
+    fun preferredSource(url: String): Long? = prefs.getLong("$url$SOURCE_SUFFIX", -1L).get().takeIf { it > 0L }
 
     fun setPreferredSource(url: String, sourceId: Long?) {
-        prefs.edit().apply {
-            if (sourceId == null || sourceId <= 0L) {
-                remove("$url$SOURCE_SUFFIX")
-            } else {
-                putLong("$url$SOURCE_SUFFIX", sourceId)
-            }
-        }.apply()
+        val preference = prefs.getLong("$url$SOURCE_SUFFIX", -1L)
+        if (sourceId == null || sourceId <= 0L) preference.delete() else preference.set(sourceId)
     }
 
     private companion object {

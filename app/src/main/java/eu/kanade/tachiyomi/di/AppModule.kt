@@ -336,8 +336,26 @@ class AppModule(val app: Application) : InjektModule {
         addSingletonFactory { TelegramLibraryImporter(get()) }
         addSingletonFactory { TelegramSavedWorkManager(get(), get(), get(), get()) }
 
-        addSingletonFactory { MultiSourceWorkStore(app) }
-        addSingletonFactory { MultiSourceMappingStore(app) }
+        // Same shared preferences files as before the stores moved to shared-features.
+        addSingletonFactory {
+            MultiSourceWorkStore(
+                tachiyomi.core.common.preference.AndroidPreferenceStore(
+                    app,
+                    app.getSharedPreferences("multi_source_works", android.content.Context.MODE_PRIVATE),
+                ),
+            )
+        }
+        addSingletonFactory {
+            MultiSourceMappingStore(
+                tachiyomi.core.common.preference.AndroidPreferenceStore(
+                    app,
+                    app.getSharedPreferences("multi_source_mappings", android.content.Context.MODE_PRIVATE),
+                ),
+            )
+        }
+        addSingletonFactory<eu.kanade.tachiyomi.data.multisource.MultiSourceMedia> {
+            eu.kanade.tachiyomi.data.multisource.AndroidMultiSourceMedia()
+        }
         addSingletonFactory { eu.kanade.tachiyomi.data.multisource.MultiSourceMangaMapper() }
         addSingletonFactory { eu.kanade.tachiyomi.data.multisource.MultiSourceDownloadChoiceStore(app) }
         addSingletonFactory { MultiSourceWorkOpener(get(), get()) }
