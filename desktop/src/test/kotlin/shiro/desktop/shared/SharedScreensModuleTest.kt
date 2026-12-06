@@ -4,6 +4,7 @@ import eu.kanade.shared.model.dispose
 import eu.kanade.tachiyomi.data.multisource.MultiSourceAnimeSource
 import eu.kanade.tachiyomi.data.multisource.MultiSourceWorkOpener
 import eu.kanade.tachiyomi.data.multisource.MultiSourceWorkStore
+import eu.kanade.tachiyomi.ui.browse.anime.source.discover.AnimeDiscoverScreenModel
 import eu.kanade.tachiyomi.ui.browse.catalog.CatalogWork
 import eu.kanade.tachiyomi.ui.library.anime.AnimeLibraryScreenModel
 import eu.kanade.tachiyomi.ui.library.manga.MangaLibraryScreenModel
@@ -78,6 +79,19 @@ class SharedScreensModuleTest {
         anime.title shouldBe "Frieren"
         Injekt.get<MultiSourceWorkStore>().get(anime.url)?.episodes shouldBe 28
         Injekt.get<AnimeSourceManager>().get(anime.source) shouldBe MultiSourceAnimeSource
+    }
+
+    @Test
+    fun `opening a work from Explorer gives a multi-source anime the PC can open`() = runBlocking<Unit> {
+        val model = AnimeDiscoverScreenModel()
+        try {
+            model.open(CatalogWork(id = "anilist:21", title = "One Piece"))
+            val animeId = withTimeout(10_000) { model.state.first { it.openAnimeId != null } }.openAnimeId!!
+            val anime = Injekt.get<AnimeRepository>().getAnimeById(animeId)
+            Injekt.get<AnimeSourceManager>().get(anime.source) shouldBe MultiSourceAnimeSource
+        } finally {
+            model.dispose()
+        }
     }
 
     companion object {

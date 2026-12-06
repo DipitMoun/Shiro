@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,18 +40,16 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import eu.kanade.presentation.browse.ReportPosterTint
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
-import eu.kanade.tachiyomi.R
+import eu.kanade.presentation.util.RemoteImage
+import eu.kanade.presentation.util.telegramBannerPainter
 import eu.kanade.tachiyomi.ui.browse.anime.source.discover.AnimeDiscoverState
 import eu.kanade.tachiyomi.ui.browse.catalog.CatalogWork
 import eu.kanade.tachiyomi.ui.browse.catalog.DiscoverItem
@@ -77,14 +76,19 @@ fun AnimeDiscoverScreen(
     contentPadding: PaddingValues,
     listState: LazyListState,
     onRetry: () -> Unit,
-    onOpenTelegramSource: () -> Unit,
-    onOpenLocalSource: () -> Unit,
+    /** Null where the app has no Telegram source (desktop): the card is not shown. */
+    onOpenTelegramSource: (() -> Unit)?,
+    /** Null where local files are not browsable yet (desktop). */
+    onOpenLocalSource: (() -> Unit)?,
     onOpenWork: (CatalogWork) -> Unit,
     extras: LazyListScope.() -> Unit = {},
-    /** The colour of the poster on screen in the carousel, for the backdrop of the page. */
-    onPosterTint: (Color?) -> Unit = {},
+    /**
+     * Reads the colour of the poster on screen in the carousel, for the backdrop of the page. The
+     * Android app samples the cached picture; the desktop has no backdrop.
+     */
+    reportPosterTint: @Composable (posters: List<String?>, pagerState: PagerState) -> Unit = { _, _ -> },
 ) {
-    // Exactly five items come before [extras]: carousel, header, recommendations, Telegram, local.
+    // Exactly five items come before [extras], even when a source card is hidden: carousel, header, recommendations, Telegram, local.
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
@@ -92,7 +96,7 @@ fun AnimeDiscoverScreen(
     ) {
         item(key = "carousel") {
             when {
-                state.carousel.isNotEmpty() -> DiscoverCarousel(state.carousel, onOpenWork, onPosterTint)
+                state.carousel.isNotEmpty() -> DiscoverCarousel(state.carousel, onOpenWork, reportPosterTint)
                 state.loading -> Box(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
                     contentAlignment = Alignment.Center,
@@ -150,11 +154,11 @@ fun AnimeDiscoverScreen(
         }
 
         item(key = "telegram-source") {
-            TelegramSourceCard(onClick = onOpenTelegramSource)
+            if (onOpenTelegramSource != null) TelegramSourceCard(onClick = onOpenTelegramSource)
         }
 
         item(key = "local-source") {
-            Row(
+            if (onOpenLocalSource != null) Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 horizontalArrangement = Arrangement.Center,
             ) {
@@ -193,7 +197,7 @@ private fun TelegramSourceCard(onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Image(
-            painter = painterResource(R.drawable.telegram_baniere),
+            painter = telegramBannerPainter(),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier
@@ -242,16 +246,12 @@ private fun TelegramSourceCard(onClick: () -> Unit) {
 private fun DiscoverCarousel(
     items: List<DiscoverItem>,
     onOpenWork: (CatalogWork) -> Unit,
-    onPosterTint: (Color?) -> Unit,
+    reportPosterTint: @Composable (posters: List<String?>, pagerState: PagerState) -> Unit,
 ) {
     if (items.isEmpty()) return
 
     val pagerState = rememberPagerState(pageCount = { items.size })
-    ReportPosterTint(
-        posters = remember(items) { items.map { it.work.bannerUrl ?: it.work.coverUrl } },
-        pagerState = pagerState,
-        onTint = onPosterTint,
-    )
+    reportPosterTint(remember(items) { items.map { it.work.bannerUrl ?: it.work.coverUrl } }, pagerState)
 
     LaunchedEffect(items.size) {
         if (items.size <= 1) return@LaunchedEffect
@@ -314,7 +314,7 @@ private fun DiscoverCarouselCard(
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .clickable(onClick = onClick),
     ) {
-        AsyncImage(
+        RemoteImage(
             model = work.bannerUrl ?: work.coverUrl,
             contentDescription = work.title,
             contentScale = ContentScale.Crop,
@@ -382,7 +382,7 @@ private fun RecommendationCard(
             .width(96.dp)
             .clickable(onClick = onClick),
     ) {
-        AsyncImage(
+        RemoteImage(
             model = work.coverUrl,
             contentDescription = work.title,
             contentScale = ContentScale.Crop,

@@ -57,6 +57,7 @@ import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import eu.kanade.presentation.browse.ReportPosterTint
 import eu.kanade.presentation.browse.anime.AnimeDiscoverScreen
 import eu.kanade.presentation.browse.anime.components.AnimeExtensionIcon
 import eu.kanade.presentation.components.AppBar
@@ -221,7 +222,7 @@ fun Screen.animeSourcesTab(
                     )
                 },
                 onOpenWork = screenModel::open,
-                onPosterTint = onPosterTint,
+                reportPosterTint = { posters, pager -> ReportPosterTint(posters, pager, onPosterTint) },
                 extras = {
                     animeExtensionsSection(extensionsSection)
                     animeMigrationSection(

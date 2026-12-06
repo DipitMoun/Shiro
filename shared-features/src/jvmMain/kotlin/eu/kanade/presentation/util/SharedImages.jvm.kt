@@ -13,6 +13,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.painter.BitmapPainter
@@ -109,4 +110,11 @@ private class CoverErrorPainter(private val icon: Painter) : Painter() {
             with(icon) { draw(Size(side, side), colorFilter = ColorFilter.tint(CoverPlaceholder)) }
         }
     }
+}
+
+@Composable
+actual fun telegramBannerPainter(): Painter = remember {
+    val stream = Thread.currentThread().contextClassLoader.getResourceAsStream("drawable/telegram_baniere.jpg")
+        ?: error("Missing drawable/telegram_baniere.jpg in shared-features jvm resources")
+    BitmapPainter(stream.use { it.readBytes() }.let { org.jetbrains.skia.Image.makeFromEncoded(it).toComposeImageBitmap() })
 }

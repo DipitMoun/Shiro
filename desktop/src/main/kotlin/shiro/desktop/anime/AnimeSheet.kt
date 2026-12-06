@@ -49,7 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
+import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
@@ -85,7 +85,7 @@ private suspend fun <T> attempt(block: suspend () -> T): Loaded<T> = try {
 /** Details and episodes of one anime. An episode opens its hosters; a video plays. */
 @Composable
 fun AnimeSheet(
-    source: AnimeCatalogueSource,
+    source: AnimeSource,
     anime: SAnime,
     library: AnimeLibrary,
     covers: Covers,
@@ -223,7 +223,7 @@ private fun merged(base: SAnime, details: SAnime): SAnime = SAnime.create().appl
 }
 
 @Composable
-private fun Header(anime: SAnime, source: AnimeCatalogueSource, covers: Covers, details: Loaded<SAnime>) {
+private fun Header(anime: SAnime, source: AnimeSource, covers: Covers, details: Loaded<SAnime>) {
     val cover by rememberCover(covers, source, anime.thumbnail_url)
     Row(Modifier.padding(horizontal = 28.dp, vertical = 8.dp)) {
         Box(
@@ -278,7 +278,7 @@ private fun Description(text: String) {
 
 @Composable
 private fun EpisodeRow(
-    source: AnimeCatalogueSource,
+    source: AnimeSource,
     episode: SEpisode,
     seen: Boolean,
     onToggleSeen: (() -> Unit)?,
@@ -320,7 +320,7 @@ private fun EpisodeRow(
 }
 
 @Composable
-private fun VideoChoices(source: AnimeCatalogueSource, episode: SEpisode, onPlay: (Video) -> Unit) {
+private fun VideoChoices(source: AnimeSource, episode: SEpisode, onPlay: (Video) -> Unit) {
     var groups by remember(episode.url) { mutableStateOf<Loaded<List<HosterVideos>>>(Loaded.Loading) }
     var retry by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()

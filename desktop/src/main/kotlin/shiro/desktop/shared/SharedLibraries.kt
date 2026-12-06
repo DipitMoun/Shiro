@@ -26,7 +26,7 @@ import eu.kanade.presentation.library.manga.MangaLibraryNavigation
 import eu.kanade.presentation.library.manga.MangaLibraryScreen
 import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.shared.model.dispose
-import eu.kanade.tachiyomi.animesource.model.SAnime
+import eu.kanade.domain.entries.anime.model.toSAnime
 import eu.kanade.tachiyomi.ui.library.anime.AnimeLibraryScreenModel
 import eu.kanade.tachiyomi.ui.library.anime.AnimeLibrarySettingsScreenModel
 import eu.kanade.tachiyomi.ui.library.manga.MangaLibraryScreenModel
@@ -45,6 +45,7 @@ import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.entries.anime.interactor.GetAnime
 import tachiyomi.domain.entries.anime.interactor.GetLibraryAnime
 import tachiyomi.domain.entries.anime.model.Anime
+import tachiyomi.domain.source.anime.service.AnimeSourceManager
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import androidx.compose.ui.Modifier
@@ -125,7 +126,7 @@ fun SharedMangaLibrary(onExplore: () -> Unit, onEditCategories: () -> Unit) {
 }
 
 @Composable
-private fun AnimeWork(
+internal fun AnimeWork(
     animeId: Long,
     extensions: ExtensionHost,
     library: AnimeLibrary,
@@ -138,7 +139,8 @@ private fun AnimeWork(
     LaunchedEffect(animeId) { anime = Injekt.get<GetAnime>().await(animeId) }
     val work = anime ?: return
     val installed by extensions.installed.collectAsState()
-    val source = remember(installed, work.source) { extensions.source(work.source) }
+    // Through the source manager, which also knows the multi-source works opened from Explorer.
+    val source = remember(installed, work.source) { Injekt.get<AnimeSourceManager>().get(work.source) }
     if (source == null) {
         MissingSource(work.title, onBack, onExplore)
         return
@@ -180,23 +182,6 @@ class AnimeLibraryUpdater(private val extensions: ExtensionHost, private val lib
         }
         return true
     }
-}
-
-// Same mapping as the Android app's Anime.toSAnime (app module, not shared yet).
-private fun Anime.toSAnime(): SAnime = SAnime.create().also {
-    it.url = url
-    it.title = title
-    it.artist = artist
-    it.author = author
-    it.description = description
-    it.genre = genre.orEmpty().joinToString()
-    it.status = status.toInt()
-    it.thumbnail_url = thumbnailUrl
-    it.background_url = backgroundUrl
-    it.fetch_type = fetchType
-    it.season_number = seasonNumber
-    it.initialized = initialized
-    it.memo = memo
 }
 
 @Composable

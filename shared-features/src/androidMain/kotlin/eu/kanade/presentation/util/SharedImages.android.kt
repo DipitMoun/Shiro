@@ -58,3 +58,6 @@ actual fun incognitoIcon(): ImageVector = ImageVector.vectorResource(R.drawable.
 
 @Composable
 actual fun updatesOutlineIcon(): ImageVector = ImageVector.vectorResource(R.drawable.ic_updates_outline_24dp)
+
+@Composable
+actual fun telegramBannerPainter(): Painter = painterResource(R.drawable.telegram_baniere)

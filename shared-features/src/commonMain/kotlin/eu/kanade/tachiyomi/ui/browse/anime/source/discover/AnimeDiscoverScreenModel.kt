@@ -1,7 +1,7 @@
 package eu.kanade.tachiyomi.ui.browse.anime.source.discover
 
-import cafe.adriel.voyager.core.model.ScreenModel
-import cafe.adriel.voyager.core.model.screenModelScope
+import eu.kanade.shared.model.ScreenModel
+import eu.kanade.shared.model.screenModelScope
 import eu.kanade.tachiyomi.data.multisource.MultiSourceWorkOpener
 import eu.kanade.tachiyomi.ui.browse.catalog.CatalogRepository
 import eu.kanade.tachiyomi.ui.browse.catalog.CatalogWork
@@ -15,8 +15,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import logcat.LogPriority
-import tachiyomi.core.common.util.system.logcat
+import tachiyomi.core.common.util.system.LogLevel
+import tachiyomi.core.common.util.system.log
 import tachiyomi.domain.entries.anime.repository.AnimeRepository
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -77,7 +77,7 @@ class AnimeDiscoverScreenModel : ScreenModel {
                 Triple(library, seedTitle, feed)
             }
                 .onFailure {
-                    logcat(LogPriority.WARN, it) { "Chargement de la découverte impossible" }
+                    log(LogLevel.WARN, it) { "Chargement de la découverte impossible" }
                 }
 
             val (library, seedTitle, feed) = result.getOrNull() ?: run {
@@ -110,7 +110,7 @@ class AnimeDiscoverScreenModel : ScreenModel {
                     .orEmpty()
             }
                 .onFailure {
-                    logcat(LogPriority.WARN, it) { "Chargement des recommandations impossible" }
+                    log(LogLevel.WARN, it) { "Chargement des recommandations impossible" }
                 }
                 .getOrDefault(emptyList())
 
@@ -142,7 +142,7 @@ class AnimeDiscoverScreenModel : ScreenModel {
         screenModelScope.launch {
             val animeId = runCatching { opener.open(work) }
                 .onFailure {
-                    logcat(LogPriority.WARN, it) {
+                    log(LogLevel.WARN, it) {
                         "Ouverture de l'œuvre multi-source impossible : ${work.title}"
                     }
                 }

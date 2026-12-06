@@ -39,3 +39,7 @@ expect fun incognitoIcon(): ImageVector
 /** Recent updates icon, outlined. */
 @Composable
 expect fun updatesOutlineIcon(): ImageVector
+
+/** Picture of the built-in Telegram source card. */
+@Composable
+expect fun telegramBannerPainter(): Painter
