@@ -80,7 +80,7 @@ fun SharedAnimeLibrary(
 
     val animeId = openAnimeId
     if (animeId != null) {
-        AnimeWork(animeId, extensions, library, covers, playback, onBack = { openAnimeId = null }, onExplore = onExplore)
+        AnimeWork(animeId, library, playback, onBack = { openAnimeId = null })
         return
     }
     TachiyomiTheme {
@@ -125,33 +125,16 @@ fun SharedMangaLibrary(onExplore: () -> Unit, onEditCategories: () -> Unit) {
     }
 }
 
+/** A work opened from a list: the shared work page, with its own back stack for related works. */
 @Composable
-internal fun AnimeWork(
-    animeId: Long,
-    extensions: ExtensionHost,
-    library: AnimeLibrary,
-    covers: Covers,
-    playback: Playback,
-    onBack: () -> Unit,
-    onExplore: () -> Unit,
-) {
-    var anime by remember(animeId) { mutableStateOf<Anime?>(null) }
-    LaunchedEffect(animeId) { anime = Injekt.get<GetAnime>().await(animeId) }
-    val work = anime ?: return
-    val installed by extensions.installed.collectAsState()
-    // Through the source manager, which also knows the multi-source works opened from Explorer.
-    val source = remember(installed, work.source) { Injekt.get<AnimeSourceManager>().get(work.source) }
-    if (source == null) {
-        MissingSource(work.title, onBack, onExplore)
-        return
-    }
-    AnimeSheet(
-        source = source,
-        anime = work.toSAnime(),
+internal fun AnimeWork(animeId: Long, library: AnimeLibrary, playback: Playback, onBack: () -> Unit) {
+    var stack by remember(animeId) { mutableStateOf(listOf(animeId)) }
+    SharedAnimeEntry(
+        animeId = stack.last(),
         library = library,
-        covers = covers,
-        onBack = onBack,
         playback = playback,
+        onBack = { if (stack.size > 1) stack = stack.dropLast(1) else onBack() },
+        onOpenAnime = { stack = stack + it },
     )
 }
 
@@ -181,26 +164,5 @@ class AnimeLibraryUpdater(private val extensions: ExtensionHost, private val lib
             }
         }
         return true
-    }
-}
-
-@Composable
-private fun MissingSource(title: String, onBack: () -> Unit, onExplore: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(start = 12.dp, top = 12.dp)) {
-        IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour", tint = ShiroPalette.Paper)
-        }
-        Column(Modifier.padding(start = 16.dp, top = 8.dp)) {
-            Text(title, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = ShiroPalette.Paper)
-            Spacer(Modifier.height(10.dp))
-            Text(
-                "La source de cet anime n'est pas installée. Installez son extension depuis Explorer pour le regarder.",
-                fontSize = 14.sp,
-                color = ShiroPalette.Mist,
-            )
-            TextButton(onClick = onExplore, contentPadding = PaddingValues(0.dp)) {
-                Text("Ouvrir Explorer", color = ShiroPalette.Paper, fontWeight = FontWeight.SemiBold)
-            }
-        }
     }
 }

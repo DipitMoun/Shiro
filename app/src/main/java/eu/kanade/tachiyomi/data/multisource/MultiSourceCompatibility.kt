@@ -43,3 +43,10 @@ data class MangaMappingState(
     val error: String? = null,
 )
 
+
+fun MultiSourceMappingState.summary() = MultiSourceMappingSummary(
+    loading = loading,
+    totalEpisodes = totalEpisodes,
+    assignedEpisodes = assignedEpisodes,
+    complete = complete,
+)

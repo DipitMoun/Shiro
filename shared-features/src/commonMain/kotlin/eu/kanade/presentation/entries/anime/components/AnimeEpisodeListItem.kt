@@ -1,5 +1,10 @@
 package eu.kanade.presentation.entries.anime.components
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import eu.kanade.presentation.util.crossfadeModel
+import eu.kanade.presentation.util.EntrySwipeBox
+import eu.kanade.presentation.util.EntrySwipeAction
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -40,19 +45,14 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.request.ImageRequest
-import coil3.request.crossfade
 import eu.kanade.presentation.entries.components.DotSeparatorText
 import eu.kanade.presentation.entries.components.ItemCover
 import eu.kanade.tachiyomi.data.download.anime.model.AnimeDownload
-import me.saket.swipe.SwipeableActionsBox
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
@@ -105,7 +105,7 @@ fun AnimeEpisodeListItem(
         onSwipe = { onEpisodeSwipe(episodeSwipeEndAction) },
     )
 
-    SwipeableActionsBox(
+    EntrySwipeBox(
         modifier = modifier.clipToBounds(),
         startActions = listOfNotNull(start),
         endActions = listOfNotNull(end),
@@ -263,7 +263,7 @@ private fun getSwipeAction(
     downloadState: AnimeDownload.State,
     background: Color,
     onSwipe: () -> Unit,
-): me.saket.swipe.SwipeAction? {
+): EntrySwipeAction? {
     return when (action) {
         LibraryPreferences.EpisodeSwipeAction.ToggleSeen -> swipeAction(
             icon = if (!seen) Icons.Outlined.Done else Icons.Outlined.RemoveDone,
@@ -338,21 +338,7 @@ private fun swipeAction(
     icon: ImageVector,
     background: Color,
     isUndo: Boolean = false,
-): me.saket.swipe.SwipeAction {
-    return me.saket.swipe.SwipeAction(
-        icon = {
-            Icon(
-                modifier = Modifier.padding(16.dp),
-                imageVector = icon,
-                tint = contentColorFor(background),
-                contentDescription = null,
-            )
-        },
-        background = background,
-        onSwipe = onSwipe,
-        isUndo = isUndo,
-    )
-}
+): EntrySwipeAction = EntrySwipeAction(icon = icon, background = background, isUndo = isUndo, onSwipe = onSwipe)
 
 private val swipeActionThreshold = 56.dp
 
@@ -360,16 +346,14 @@ private val swipeActionThreshold = 56.dp
 private fun EpisodeThumbnail(
     previewUrl: String?,
 ) {
-    val targetWidth = ((LocalConfiguration.current.screenWidthDp * 0.4f).coerceAtMost(250f))
+    val screenWidthDp = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp().value }
+    val targetWidth = ((screenWidthDp * 0.4f).coerceAtMost(250f))
     if (previewUrl != null) {
         ItemCover.Thumb(
             modifier = Modifier
                 .width(targetWidth.dp)
                 .padding(end = 8.dp),
-            data = ImageRequest.Builder(LocalContext.current)
-                .data(previewUrl)
-                .crossfade(true)
-                .build(),
+            data = crossfadeModel(previewUrl),
         )
     }
 }

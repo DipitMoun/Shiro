@@ -54,6 +54,9 @@ import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.data.multisource.MultiSourceAnimeSource
 import eu.kanade.tachiyomi.data.multisource.MultiSourceCompatibility
 import eu.kanade.tachiyomi.data.multisource.MultiSourceMappingState
+import eu.kanade.tachiyomi.data.multisource.summary
+import eu.kanade.tachiyomi.animesource.ConfigurableAnimeSource
+import eu.kanade.tachiyomi.ui.browse.anime.extension.details.AnimeSourcePreferencesScreen
 import eu.kanade.tachiyomi.data.social.identity.EpisodeKey
 import eu.kanade.tachiyomi.data.social.identity.WorkId
 import eu.kanade.tachiyomi.data.social.identity.WorkIdentity
@@ -345,7 +348,10 @@ class AnimeScreen(
                 navigator.push(GlobalAnimeSearchScreen(relatedAnime.title))
             },
             relatedAnimeDisplayMode = screenModel.relatedAnimeDisplayMode,
-            sourceMapping = shownMapping,
+            sourceMapping = shownMapping?.summary(),
+            onSourceSettingsClicked = {
+                navigator.push(AnimeSourcePreferencesScreen(successState.source.id))
+            }.takeIf { successState.source is ConfigurableAnimeSource },
             onSourcesClicked = if (canShowSources) {
                 { showSources = true }
             } else {

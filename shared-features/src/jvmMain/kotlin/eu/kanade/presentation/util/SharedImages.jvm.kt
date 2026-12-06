@@ -78,7 +78,7 @@ actual fun updatesOutlineIcon(): ImageVector = drawableVector("ic_updates_outlin
 
 /** An Android vector drawable copied to the jvm resources (drawable/<name>.xml). */
 @Composable
-private fun drawableVector(name: String): ImageVector {
+internal fun drawableVector(name: String): ImageVector {
     val density = LocalDensity.current
     return remember(name, density) {
         val stream = Thread.currentThread().contextClassLoader.getResourceAsStream("drawable/$name.xml")

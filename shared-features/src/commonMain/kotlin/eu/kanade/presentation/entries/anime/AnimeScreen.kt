@@ -1,6 +1,8 @@
 package eu.kanade.presentation.entries.anime
 
-import androidx.activity.compose.BackHandler
+import eu.kanade.tachiyomi.data.multisource.MultiSourceMappingSummary
+import eu.kanade.presentation.util.rememberCopyToClipboard
+import eu.kanade.presentation.util.PlatformBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
@@ -46,7 +48,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -57,8 +58,6 @@ import androidx.compose.ui.util.fastAny
 import androidx.compose.ui.util.fastMap
 import aniyomi.domain.anime.SeasonAnime
 import aniyomi.domain.anime.SeasonDisplayMode
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.domain.entries.anime.model.episodesFiltered
 import eu.kanade.domain.entries.anime.model.seasonsFiltered
 import eu.kanade.presentation.components.relativeDateTimeText
@@ -76,17 +75,13 @@ import eu.kanade.presentation.entries.components.EntryToolbar
 import eu.kanade.presentation.entries.components.ItemHeader
 import eu.kanade.presentation.entries.components.MissingItemCountListItem
 import eu.kanade.presentation.util.formatEpisodeNumber
-import eu.kanade.tachiyomi.animesource.ConfigurableAnimeSource
 import eu.kanade.tachiyomi.animesource.model.FetchType
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.data.download.anime.model.AnimeDownload
-import eu.kanade.tachiyomi.data.multisource.MultiSourceMappingState
 import eu.kanade.tachiyomi.source.anime.getNameForAnimeInfo
-import eu.kanade.tachiyomi.ui.browse.anime.extension.details.AnimeSourcePreferencesScreen
 import eu.kanade.tachiyomi.ui.entries.anime.AnimeScreenModel
 import eu.kanade.tachiyomi.ui.entries.anime.AnimeSeasonItem
 import eu.kanade.tachiyomi.ui.entries.anime.EpisodeList
-import eu.kanade.tachiyomi.util.system.copyToClipboard
 import kotlinx.coroutines.delay
 import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.domain.items.episode.model.Episode
@@ -103,7 +98,6 @@ import tachiyomi.presentation.core.components.material.PullRefresh
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.shouldExpandFAB
-import tachiyomi.source.local.entries.anime.isLocal
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 
@@ -168,20 +162,19 @@ fun AnimeScreen(
     onRelatedAnimeClicked: (Anime) -> Unit,
     onRelatedAnimeLongClicked: (Anime) -> Unit,
     relatedAnimeDisplayMode: LibraryDisplayMode,
-    sourceMapping: MultiSourceMappingState? = null,
+    sourceMapping: MultiSourceMappingSummary? = null,
     onSourcesClicked: (() -> Unit)? = null,
+    /** Settings of the source, null when it has none. */
+    onSourceSettingsClicked: (() -> Unit)? = null,
 ) {
-    val context = LocalContext.current
+    val copyToClipboard = rememberCopyToClipboard()
     val onCopyTagToClipboard: (tag: String) -> Unit = {
         if (it.isNotEmpty()) {
-            context.copyToClipboard(it, it)
+            copyToClipboard(it)
         }
     }
 
-    val navigator = LocalNavigator.currentOrThrow
-    val onSettingsClicked: (() -> Unit)? = {
-        navigator.push(AnimeSourcePreferencesScreen(state.source.id))
-    }.takeIf { state.source is ConfigurableAnimeSource }
+    val onSettingsClicked = onSourceSettingsClicked
 
     if (!isTabletUi) {
         AnimeScreenSmallImpl(
@@ -345,7 +338,7 @@ private fun AnimeScreenSmallImpl(
     onRelatedAnimeClicked: (Anime) -> Unit,
     onRelatedAnimeLongClicked: (Anime) -> Unit,
     relatedAnimeDisplayMode: LibraryDisplayMode,
-    sourceMapping: MultiSourceMappingState? = null,
+    sourceMapping: MultiSourceMappingSummary? = null,
     onSourcesClicked: (() -> Unit)? = null,
 ) {
     val density = LocalDensity.current
@@ -372,7 +365,7 @@ private fun AnimeScreenSmallImpl(
         }
     }
 
-    BackHandler(onBack = {
+    PlatformBackHandler(onBack = {
         if (isAnySelected) {
             onAllEpisodeSelected(false)
         } else {
@@ -704,7 +697,7 @@ fun AnimeScreenLargeImpl(
     onRelatedAnimeClicked: (Anime) -> Unit,
     onRelatedAnimeLongClicked: (Anime) -> Unit,
     relatedAnimeDisplayMode: LibraryDisplayMode,
-    sourceMapping: MultiSourceMappingState? = null,
+    sourceMapping: MultiSourceMappingSummary? = null,
     onSourcesClicked: (() -> Unit)? = null,
 ) {
     val layoutDirection = LocalLayoutDirection.current
@@ -733,7 +726,7 @@ fun AnimeScreenLargeImpl(
         }
     }
 
-    BackHandler(onBack = {
+    PlatformBackHandler(onBack = {
         if (isAnySelected) {
             onAllEpisodeSelected(false)
         } else {
@@ -1125,7 +1118,7 @@ private fun LazyGridScope.sharedEpisodeItems(
                     fillermark = episodeItem.episode.fillermark,
                     selected = episodeItem.selected,
                     isAnyEpisodeSelected = isAnyEpisodeSelected,
-                    downloadIndicatorEnabled = !isAnyEpisodeSelected && !anime.isLocal() && onDownloadEpisode != null,
+                    downloadIndicatorEnabled = !isAnyEpisodeSelected && anime.source != 0L /* local files source */ && onDownloadEpisode != null,
                     downloadStateProvider = { episodeItem.downloadState },
                     downloadProgressProvider = { episodeItem.downloadProgress },
                     episodeSwipeStartAction = episodeSwipeStartAction,

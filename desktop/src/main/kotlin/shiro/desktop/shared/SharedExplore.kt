@@ -54,7 +54,7 @@ fun SharedExplore(
 
     val animeId = openAnimeId
     if (animeId != null) {
-        AnimeWork(animeId, extensions, library, covers, playback, onBack = { openAnimeId = null }, onExplore = { openAnimeId = null })
+        AnimeWork(animeId, library, playback, onBack = { openAnimeId = null })
         return
     }
     TachiyomiTheme {

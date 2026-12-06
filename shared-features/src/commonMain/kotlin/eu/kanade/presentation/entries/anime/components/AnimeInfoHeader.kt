@@ -1,13 +1,17 @@
 package eu.kanade.presentation.entries.anime.components
 
+import eu.kanade.tachiyomi.data.multisource.MultiSourceMappingSummary
+import eu.kanade.presentation.util.rememberCopyToClipboard
+import eu.kanade.presentation.util.expandCaretPainter
+import eu.kanade.presentation.util.calendarClockIcon
+import eu.kanade.presentation.util.crossfadeModel
+import eu.kanade.presentation.util.animeBackdropModel
+import eu.kanade.presentation.util.RemoteImage
 import eu.kanade.presentation.entries.components.EntryActionButton
 import eu.kanade.presentation.entries.components.EntryActionRow
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.graphics.res.animatedVectorResource
-import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
-import androidx.compose.animation.graphics.vector.AnimatedImageVector
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -74,25 +78,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
-import coil3.request.crossfade
 import eu.kanade.presentation.components.DropdownMenu
 import eu.kanade.presentation.entries.components.DotSeparatorText
 import eu.kanade.presentation.entries.components.ItemCover
-import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.animesource.model.SAnime
-import eu.kanade.tachiyomi.data.coil.useBackground
-import eu.kanade.tachiyomi.data.multisource.MultiSourceMappingState
-import eu.kanade.tachiyomi.util.system.copyToClipboard
 import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.domain.entries.anime.model.AnimeRelationGroup
 import tachiyomi.domain.library.model.LibraryDisplayMode
@@ -128,12 +123,8 @@ fun AnimeInfoBox(
             Color.Transparent,
             MaterialTheme.colorScheme.background,
         )
-        AsyncImage(
-            model = ImageRequest.Builder(LocalContext.current)
-                .data(anime)
-                .useBackground(true)
-                .crossfade(true)
-                .build(),
+        RemoteImage(
+            model = animeBackdropModel(anime),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier
@@ -185,7 +176,7 @@ fun AnimeActionRow(
     onChatClicked: (() -> Unit)? = null,
     onEditIntervalClicked: (() -> Unit)?,
     onEditCategory: (() -> Unit)?,
-    sourceMapping: MultiSourceMappingState? = null,
+    sourceMapping: MultiSourceMappingSummary? = null,
     onSourcesClicked: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -413,10 +404,7 @@ private fun AnimeAndSourceTitlesLarge(
     ) {
         ItemCover.Book(
             modifier = Modifier.fillMaxWidth(0.65f),
-            data = ImageRequest.Builder(LocalContext.current)
-                .data(anime)
-                .crossfade(true)
-                .build(),
+            data = crossfadeModel(anime),
             contentDescription = stringResource(MR.strings.manga_cover),
             onClick = onCoverClick,
         )
@@ -454,10 +442,7 @@ private fun AnimeAndSourceTitlesSmall(
             modifier = Modifier
                 .sizeIn(maxWidth = 100.dp)
                 .align(Alignment.Top),
-            data = ImageRequest.Builder(LocalContext.current)
-                .data(anime)
-                .crossfade(true)
-                .build(),
+            data = crossfadeModel(anime),
             contentDescription = stringResource(MR.strings.manga_cover),
             onClick = onCoverClick,
         )
@@ -488,17 +473,14 @@ private fun ColumnScope.AnimeContentInfo(
     doSearch: (query: String, global: Boolean) -> Unit,
     textAlign: TextAlign? = LocalTextStyle.current.textAlign,
 ) {
-    val context = LocalContext.current
+    val copyToClipboard = rememberCopyToClipboard()
     Text(
         text = title.ifBlank { stringResource(MR.strings.unknown_title) },
         style = MaterialTheme.typography.titleLarge,
         modifier = Modifier.clickableNoIndication(
             onLongClick = {
                 if (title.isNotBlank()) {
-                    context.copyToClipboard(
-                        title,
-                        title,
-                    )
+                    copyToClipboard(title)
                 }
             },
             onClick = { if (title.isNotBlank()) doSearch(title, true) },
@@ -526,10 +508,7 @@ private fun ColumnScope.AnimeContentInfo(
                 .clickableNoIndication(
                     onLongClick = {
                         if (!author.isNullOrBlank()) {
-                            context.copyToClipboard(
-                                author,
-                                author,
-                            )
+                            copyToClipboard(author)
                         }
                     },
                     onClick = { if (!author.isNullOrBlank()) doSearch(author, true) },
@@ -554,7 +533,7 @@ private fun ColumnScope.AnimeContentInfo(
                 style = MaterialTheme.typography.titleSmall,
                 modifier = Modifier
                     .clickableNoIndication(
-                        onLongClick = { context.copyToClipboard(artist, artist) },
+                        onLongClick = { copyToClipboard(artist) },
                         onClick = { doSearch(artist, true) },
                     ),
                 textAlign = textAlign,
@@ -576,7 +555,7 @@ private fun ColumnScope.AnimeContentInfo(
                 SAnime.PUBLISHING_FINISHED.toLong() -> Icons.Outlined.Done
                 SAnime.CANCELLED.toLong() -> Icons.Outlined.Close
                 SAnime.ON_HIATUS.toLong() -> Icons.Outlined.Pause
-                SAnime.UPCOMING.toLong() -> ImageVector.vectorResource(R.drawable.ic_calendar_clock_24dp)
+                SAnime.UPCOMING.toLong() -> calendarClockIcon()
                 else -> Icons.Outlined.Block
             },
             contentDescription = null,
@@ -681,9 +660,8 @@ private fun AnimeSummary(
                     modifier = Modifier.background(Brush.verticalGradient(colors = colors)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    val image = AnimatedImageVector.animatedVectorResource(R.drawable.anim_caret_down)
                     Icon(
-                        painter = rememberAnimatedVectorPainter(image, !expanded),
+                        painter = expandCaretPainter(expanded),
                         contentDescription = stringResource(
                             if (expanded) MR.strings.manga_info_collapse else MR.strings.manga_info_expand,
                         ),

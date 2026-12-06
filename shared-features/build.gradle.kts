@@ -40,6 +40,9 @@ kotlin {
                 implementation(composeLibs.material3.core)
                 implementation(composeLibs.material.icons)
                 implementation(composeLibs.animation)
+                implementation(composeLibs.animation.graphics)
+                // Swipe actions of the episode rows (already in the app).
+                implementation(libs.swipe)
                 implementation(composeLibs.ui.tooling.preview)
                 implementation(composeLibs.ui.util)
 
