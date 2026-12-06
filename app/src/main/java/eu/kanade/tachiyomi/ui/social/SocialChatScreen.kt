@@ -1190,13 +1190,6 @@ internal fun fallbackParticipant(mxid: String): SocialChatFriend =
         avatarBytes = null,
     )
 
-internal fun messageText(item: SocialTimelineItem): String = when (item) {
-    is SocialTimelineItem.MomentItem ->
-        item.payload.note ?: MomentPayloadCodec.fallbackBody(item.payload)
-    is SocialTimelineItem.ReplyItem ->
-        if (item.body.isBlank() && item.media != null) "Photo" else item.body
-}
-
 @Composable
 internal fun ParticipantAvatar(
     participant: SocialChatFriend,

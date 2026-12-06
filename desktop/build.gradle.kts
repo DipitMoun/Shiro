@@ -62,12 +62,10 @@ val generateBuildInfo by tasks.registering {
     }
 }
 
-// The shared social code is compiled here against the desktop Matrix bindings, not taken
-// as the social-core jar: that jar is built against sdk-android, whose compiled interfaces
-// differ from the JVM bindings (default methods, mangled internal names).
+// The shared social code comes from shared-features, compiled there against the desktop
+// Matrix bindings.
 sourceSets.main {
     kotlin.srcDir(generateBuildInfo)
-    kotlin.srcDir("../social-core/src/main/kotlin")
 }
 
 // The shared screens use material-icons-extended: about 35 MB for the few dozen icons drawn.

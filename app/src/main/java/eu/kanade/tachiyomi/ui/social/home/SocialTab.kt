@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.social.home
 
+import eu.kanade.tachiyomi.ui.social.decodeAvatar
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.size

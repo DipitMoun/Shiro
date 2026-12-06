@@ -36,7 +36,7 @@ import eu.kanade.tachiyomi.data.social.matrix.SocialTimelineItem
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ChatMessageActionsSheet(
+fun ChatMessageActionsSheet(
     item: SocialTimelineItem,
     mine: Boolean,
     reactions: List<String>,

@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.ui.social.home
 
+import eu.kanade.tachiyomi.ui.social.decodeAvatar
+import eu.kanade.tachiyomi.ui.social.relativeTime
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -76,19 +78,6 @@ import uy.kohesive.injekt.api.get
 import java.text.DateFormat
 import java.util.Date
 
-/** "à l'instant", "il y a 5 min", "hier"... short and human. */
-internal fun relativeTime(timestamp: Long, now: Long = System.currentTimeMillis()): String {
-    if (timestamp <= 0L) return ""
-    val minutes = (now - timestamp) / 60_000
-    return when {
-        minutes < 1 -> "à l'instant"
-        minutes < 60 -> "il y a $minutes min"
-        minutes < 24 * 60 -> "il y a ${minutes / 60} h"
-        minutes < 48 * 60 -> "hier"
-        minutes < 7 * 24 * 60 -> "il y a ${minutes / (24 * 60)} j"
-        else -> DateFormat.getDateInstance(DateFormat.SHORT).format(Date(timestamp))
-    }
-}
 
 /**
  * One activity entry: the work cover, what happened, and whether it is new for the user.

@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.social.home
 
+import eu.kanade.tachiyomi.ui.social.decodeAvatar
 import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult

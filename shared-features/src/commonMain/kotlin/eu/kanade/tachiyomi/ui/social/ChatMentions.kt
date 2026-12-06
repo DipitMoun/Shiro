@@ -37,14 +37,14 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
+import eu.kanade.presentation.util.RemoteImage
 import eu.kanade.tachiyomi.data.social.home.MentionSegment
 import eu.kanade.tachiyomi.data.social.home.WorkMention
 import eu.kanade.tachiyomi.data.social.home.WorkMentions
 
 /** A message text where the works named with `#` stand out, one tap opens them. */
 @Composable
-internal fun MentionText(
+fun MentionText(
     text: String,
     mentions: List<WorkMention>,
     onOpenMention: (WorkMention) -> Unit,
@@ -71,7 +71,7 @@ internal fun MentionText(
 
 /** The works a message names, as small cards with their cover. */
 @Composable
-internal fun MentionCards(
+fun MentionCards(
     mentions: List<WorkMention>,
     onOpenMention: (WorkMention) -> Unit,
     modifier: Modifier = Modifier,
@@ -103,11 +103,11 @@ internal fun MentionCards(
 
 /** A small poster, 2:3. A work with no cover gets a plain block. */
 @Composable
-internal fun MiniCover(url: String?, width: Int) {
+fun MiniCover(url: String?, width: Int) {
     val shape = RoundedCornerShape(6.dp)
     val size = Modifier.size(width = width.dp, height = (width * 1.45f).dp).clip(shape)
     if (url != null) {
-        AsyncImage(
+        RemoteImage(
             model = url,
             contentDescription = null,
             contentScale = ContentScale.Crop,
@@ -120,7 +120,7 @@ internal fun MiniCover(url: String?, width: Int) {
 
 /** What stands for a message about an episode the reader has not seen: touch to read it anyway. */
 @Composable
-internal fun SpoilerChip(label: String, onReveal: () -> Unit) {
+fun SpoilerChip(label: String, onReveal: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(10.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -139,7 +139,7 @@ internal fun SpoilerChip(label: String, onReveal: () -> Unit) {
 
 /** The works that match what the user typed after `#`, to pick one. */
 @Composable
-internal fun MentionSuggestions(
+fun MentionSuggestions(
     suggestions: List<WorkMention>,
     onPick: (WorkMention) -> Unit,
     modifier: Modifier = Modifier,
@@ -178,7 +178,7 @@ internal fun MentionSuggestions(
  * (a friend can write in a thread without having the work).
  */
 @Composable
-internal fun EpisodeNumberPicker(
+fun EpisodeNumberPicker(
     number: Int,
     isManga: Boolean,
     onChange: (Int) -> Unit,

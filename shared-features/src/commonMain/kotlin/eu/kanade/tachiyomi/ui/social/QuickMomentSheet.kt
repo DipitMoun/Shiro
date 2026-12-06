@@ -50,7 +50,7 @@ private val REACTIONS = listOf("😂", "😭", "🔥", "😱", "❤️", "🤯")
  * right thread.
  */
 @Composable
-internal fun QuickMomentSheet(
+fun QuickMomentSheet(
     workTitle: String,
     onSend: suspend (note: String) -> SocialResult<String>,
     onSent: () -> Unit,

@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.social.home
 
+import eu.kanade.tachiyomi.ui.social.decodeAvatar
 import eu.kanade.tachiyomi.data.social.activity.SocialActivityItem
 import eu.kanade.tachiyomi.data.social.WorkSourceRef
 import eu.kanade.tachiyomi.data.social.ExtensionInstallHelper
@@ -160,9 +161,6 @@ private fun MessagesTabLabel() {
         }
     }
 }
-
-internal fun decodeAvatar(bytes: ByteArray): ImageBitmap? =
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
 
 /** `@kev` on matrix.org, the full id elsewhere: the server is noise for most people. */
 internal fun shortHandle(mxid: String): String =

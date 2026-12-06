@@ -38,7 +38,9 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
+import eu.kanade.tachiyomi.ui.social.decodeAvatar
+import eu.kanade.tachiyomi.ui.social.relativeTime
+import eu.kanade.presentation.util.RemoteImage
 import eu.kanade.tachiyomi.data.social.activity.SocialActivityItem
 import eu.kanade.tachiyomi.data.social.activity.SocialActivityKind
 import eu.kanade.tachiyomi.data.social.matrix.media.SocialAvatarLoader
@@ -50,7 +52,7 @@ import uy.kohesive.injekt.api.get
  * poster, the title, and on the poster the photo of the person who did it. A card opens the work.
  */
 @Composable
-internal fun ActivityCarousel(
+fun ActivityCarousel(
     activities: List<SocialActivityItem>,
     selfMxid: String,
     nameOf: (String) -> String,
@@ -100,7 +102,7 @@ private fun ActivityCard(
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
         ) {
             if (activity.coverUrl != null) {
-                AsyncImage(
+                RemoteImage(
                     model = activity.coverUrl,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,

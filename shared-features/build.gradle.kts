@@ -31,10 +31,13 @@ kotlin {
 
                 implementation(kotlinx.immutables)
                 implementation(kotlinx.serialization.json)
+                api(projects.platformApi)
             }
         }
         androidMain {
             dependencies {
+                // Social logic, compiled against the Matrix bindings Android ships.
+                api(projects.socialCore)
                 implementation(project.dependencies.platform(composeLibs.bom))
                 implementation(composeLibs.foundation)
                 implementation(composeLibs.material3.core)
@@ -60,6 +63,8 @@ kotlin {
         }
         jvmMain {
             dependencies {
+                // Social logic, compiled against the desktop Matrix bindings.
+                api(projects.socialCoreJvm)
                 implementation("org.jetbrains.compose.foundation:foundation:$cmp")
                 implementation("org.jetbrains.compose.material3:material3:$cmpMaterial3")
                 implementation("org.jetbrains.compose.material:material-icons-extended:1.7.3")
@@ -87,6 +92,7 @@ kotlin {
             "-opt-in=androidx.compose.ui.ExperimentalComposeUiApi",
             "-opt-in=kotlinx.coroutines.FlowPreview",
             "-opt-in=kotlinx.coroutines.ExperimentalCoroutinesApi",
+            "-opt-in=kotlinx.serialization.ExperimentalSerializationApi",
         )
     }
 }

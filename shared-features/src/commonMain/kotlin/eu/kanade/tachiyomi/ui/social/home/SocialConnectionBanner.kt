@@ -25,14 +25,14 @@ import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.data.social.matrix.session.SessionHealth
 
 /** What the user reads when the Matrix session is not working, and what they can do about it. */
-internal data class ConnectionNotice(
+data class ConnectionNotice(
     val title: String,
     val text: String,
     val canRetry: Boolean,
     val canReconnect: Boolean,
 )
 
-internal fun connectionNotice(health: SessionHealth): ConnectionNotice? = when (health) {
+fun connectionNotice(health: SessionHealth): ConnectionNotice? = when (health) {
     SessionHealth.Healthy -> null
     SessionHealth.Rejected -> ConnectionNotice(
         title = "Ta session Matrix n'est plus valide",
@@ -65,7 +65,7 @@ internal fun connectionNotice(health: SessionHealth): ConnectionNotice? = when (
  * Only a refused session is shown in the error colour; a network problem fixes itself.
  */
 @Composable
-internal fun SocialConnectionBanner(
+fun SocialConnectionBanner(
     notice: ConnectionNotice,
     onRetry: () -> Unit,
     onReconnect: () -> Unit,

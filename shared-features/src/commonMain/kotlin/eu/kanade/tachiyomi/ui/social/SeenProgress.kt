@@ -8,7 +8,7 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
 /** How far the user has watched or read a work: the highest episode or chapter seen. Null when none, or the work is not in the library. */
-internal object SeenProgress {
+object SeenProgress {
 
     suspend fun load(context: SocialChatContext): Double? = withContext(Dispatchers.IO) {
         runCatching {
