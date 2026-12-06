@@ -174,7 +174,7 @@ private fun AnimeExtensionContent(
     FastScrollLazyColumn(
         contentPadding = contentPadding + topSmallPaddingValues,
     ) {
-        if (!installGranted && state.installer?.requiresSystemPermission == true) {
+        if (!installGranted && state.installNeedsPermission) {
             item(key = "extension-permissions-warning") {
                 WarningBanner(
                     textRes = MR.strings.ext_permission_install_apps_warning,
@@ -633,7 +633,7 @@ fun LazyListScope.animeExtensionsSection(section: AnimeExtensionsSection) {
             }
         }
     }
-    if (!section.installGranted && state.installer?.requiresSystemPermission == true) {
+    if (!section.installGranted && state.installNeedsPermission) {
         item(key = "extension-permissions-warning") {
             val context = LocalContext.current
             WarningBanner(

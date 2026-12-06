@@ -115,6 +115,7 @@ object SharedScreensModule {
         Injekt.addSingleton<EpisodeRepository>(EpisodeRepositoryImpl(anime.handler))
         Injekt.addSingleton<AnimeHistoryRepository>(AnimeHistoryRepositoryImpl(anime.handler))
         Injekt.addSingleton<AnimeSourceManager>(DesktopAnimeSourceManager(extensions))
+        Injekt.addSingleton<eu.kanade.tachiyomi.extension.anime.AnimeExtensionPlatform>(DesktopAnimeExtensionPlatform(extensions))
         Injekt.addSingletonFactory { GetAnime(Injekt.get()) }
         Injekt.addSingletonFactory { GetLibraryAnime(Injekt.get()) }
         Injekt.addSingletonFactory { GetVisibleAnimeCategories(Injekt.get()) }

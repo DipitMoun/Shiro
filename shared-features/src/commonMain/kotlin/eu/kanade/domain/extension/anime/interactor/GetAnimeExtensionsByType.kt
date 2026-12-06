@@ -2,14 +2,14 @@ package eu.kanade.domain.extension.anime.interactor
 
 import eu.kanade.domain.extension.anime.model.AnimeExtensions
 import eu.kanade.domain.source.service.SourcePreferences
-import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
+import eu.kanade.tachiyomi.extension.anime.AnimeExtensionPlatform
 import eu.kanade.tachiyomi.extension.anime.model.AnimeExtension
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 
 class GetAnimeExtensionsByType(
     private val preferences: SourcePreferences,
-    private val extensionManager: AnimeExtensionManager,
+    private val extensions: AnimeExtensionPlatform,
 ) {
 
     fun subscribe(): Flow<AnimeExtensions> {
@@ -17,9 +17,9 @@ class GetAnimeExtensionsByType(
 
         return combine(
             preferences.enabledLanguages().changes(),
-            extensionManager.installedExtensionsFlow,
-            extensionManager.untrustedExtensionsFlow,
-            extensionManager.availableExtensionsFlow,
+            extensions.installed,
+            extensions.untrusted,
+            extensions.available,
             preferences.hideNsfwExtensions().changes(),
         ) { enabledLanguages, _installed, _untrusted, _available, hideNsfw ->
             val (updates, installed) = _installed

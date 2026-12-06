@@ -1,19 +1,17 @@
 package eu.kanade.tachiyomi.ui.browse.anime.extension
 
-import android.app.Application
 import androidx.compose.runtime.Immutable
-import cafe.adriel.voyager.core.model.StateScreenModel
-import cafe.adriel.voyager.core.model.screenModelScope
 import dev.icerock.moko.resources.StringResource
-import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.extension.anime.interactor.GetAnimeExtensionsByType
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.presentation.components.SEARCH_DEBOUNCE_MILLIS
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.extension.InstallStep
-import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
+import eu.kanade.shared.model.StateScreenModel
+import eu.kanade.shared.model.screenModelScope
+import eu.kanade.tachiyomi.extension.SourceLanguages
+import eu.kanade.tachiyomi.extension.anime.AnimeExtensionPlatform
 import eu.kanade.tachiyomi.extension.anime.model.AnimeExtension
-import eu.kanade.tachiyomi.util.system.LocaleHelper
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,15 +34,13 @@ import kotlin.time.Duration.Companion.seconds
 
 class AnimeExtensionsScreenModel(
     preferences: SourcePreferences = Injekt.get(),
-    basePreferences: BasePreferences = Injekt.get(),
-    private val extensionManager: AnimeExtensionManager = Injekt.get(),
-    private val getExtensions: GetAnimeExtensionsByType = Injekt.get(),
+    private val extensionManager: AnimeExtensionPlatform = Injekt.get(),
+    private val getExtensions: GetAnimeExtensionsByType = GetAnimeExtensionsByType(preferences, extensionManager),
 ) : StateScreenModel<AnimeExtensionsScreenModel.State>(State()) {
 
     private val currentDownloads = MutableStateFlow<Map<String, InstallStep>>(hashMapOf())
 
     init {
-        val context = Injekt.get<Application>()
         val extensionMapper: (Map<String, InstallStep>) -> ((AnimeExtension) -> AnimeExtensionUiModel.Item) = { map ->
             {
                 AnimeExtensionUiModel.Item(it, map[it.pkgName] ?: InstallStep.Idle)
@@ -119,10 +115,10 @@ class AnimeExtensionsScreenModel(
                 val languagesWithExtensions = _available
                     .filter(queryFilter(searchQuery))
                     .groupBy { it.lang }
-                    .toSortedMap(LocaleHelper.comparator)
+                    .toSortedMap(SourceLanguages.comparator)
                     .map { (lang, exts) ->
                         AnimeExtensionUiModel.Header.Text(
-                            LocaleHelper.getSourceDisplayName(lang, context),
+                            SourceLanguages.label(lang),
                         ) to exts.map(extensionMapper(downloads))
                     }
 
@@ -147,8 +143,8 @@ class AnimeExtensionsScreenModel(
             .onEach { mutableState.update { state -> state.copy(updates = it) } }
             .launchIn(screenModelScope)
 
-        basePreferences.extensionInstaller().changes()
-            .onEach { mutableState.update { state -> state.copy(installer = it) } }
+        extensionManager.installNeedsPermission
+            .onEach { mutableState.update { state -> state.copy(installNeedsPermission = it) } }
             .launchIn(screenModelScope)
     }
 
@@ -170,18 +166,18 @@ class AnimeExtensionsScreenModel(
 
     fun installExtension(extension: AnimeExtension.Available) {
         screenModelScope.launchIO {
-            extensionManager.installExtension(extension).collectToInstallUpdate(extension)
+            extensionManager.install(extension).collectToInstallUpdate(extension)
         }
     }
 
     fun updateExtension(extension: AnimeExtension.Installed) {
         screenModelScope.launchIO {
-            extensionManager.updateExtension(extension).collectToInstallUpdate(extension)
+            extensionManager.update(extension).collectToInstallUpdate(extension)
         }
     }
 
     fun cancelInstallUpdateExtension(extension: AnimeExtension) {
-        extensionManager.cancelInstallUpdateExtension(extension)
+        extensionManager.cancel(extension)
     }
 
     private fun addDownloadState(extension: AnimeExtension, installStep: InstallStep) {
@@ -204,13 +200,13 @@ class AnimeExtensionsScreenModel(
             .collect()
 
     fun uninstallExtension(extension: AnimeExtension) {
-        extensionManager.uninstallExtension(extension)
+        extensionManager.uninstall(extension)
     }
 
     fun findAvailableExtensions() {
         screenModelScope.launchIO {
             mutableState.update { it.copy(isRefreshing = true) }
-            extensionManager.findAvailableExtensions()
+            extensionManager.findAvailable()
 
             // Fake slower refresh so it doesn't seem like it's not doing anything
             delay(1.seconds)
@@ -231,7 +227,8 @@ class AnimeExtensionsScreenModel(
         val isRefreshing: Boolean = false,
         val items: ItemGroups = mutableMapOf(),
         val updates: Int = 0,
-        val installer: BasePreferences.ExtensionInstaller? = null,
+        /** The installer needs a system permission that may not be granted (Android). */
+        val installNeedsPermission: Boolean = false,
         val searchQuery: String? = null,
     ) {
         val isEmpty = items.isEmpty()

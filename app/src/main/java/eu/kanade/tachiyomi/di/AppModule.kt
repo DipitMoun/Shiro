@@ -278,6 +278,9 @@ class AppModule(val app: Application) : InjektModule {
 
         addSingletonFactory { MangaExtensionManager(app) }
         addSingletonFactory { AnimeExtensionManager(app) }
+        addSingletonFactory<eu.kanade.tachiyomi.extension.anime.AnimeExtensionPlatform> {
+            eu.kanade.tachiyomi.extension.anime.AndroidAnimeExtensionPlatform()
+        }
 
         addSingletonFactory { MangaDownloadProvider(app) }
         addSingletonFactory { MangaDownloadManager(app) }
