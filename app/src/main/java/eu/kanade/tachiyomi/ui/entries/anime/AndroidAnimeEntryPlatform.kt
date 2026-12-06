@@ -25,6 +25,7 @@ import eu.kanade.tachiyomi.source.anime.isSourceForTorrents
 import eu.kanade.tachiyomi.ui.entries.anime.track.AnimeTrackItem
 import eu.kanade.tachiyomi.util.AniChartApi
 import eu.kanade.tachiyomi.util.episode.getNextUnseen
+import eu.kanade.tachiyomi.util.removeBackgrounds
 import eu.kanade.tachiyomi.util.removeCovers
 import eu.kanade.tachiyomi.util.system.toast
 import androidx.lifecycle.flowWithLifecycle
@@ -42,6 +43,7 @@ import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.entries.anime.model.Anime
+import tachiyomi.domain.entries.anime.model.AnimeUpdate
 import tachiyomi.domain.items.episode.model.Episode
 import tachiyomi.domain.track.anime.interactor.GetAnimeTracks
 import tachiyomi.i18n.MR
@@ -120,6 +122,13 @@ class AndroidAnimeEntryPlatform(
     override suspend fun removeCovers(anime: Anime) {
         if (anime.removeCovers() != anime) {
             updateAnime.awaitUpdateCoverLastModified(anime.id)
+        }
+    }
+
+    override suspend fun removeBackgrounds(anime: Anime) {
+        val updated = anime.removeBackgrounds(Injekt.get())
+        if (updated != anime) {
+            updateAnime.await(AnimeUpdate(id = anime.id, backgroundLastModified = updated.backgroundLastModified))
         }
     }
 

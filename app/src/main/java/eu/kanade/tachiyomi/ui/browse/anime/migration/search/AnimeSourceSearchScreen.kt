@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.browse.anime.migration.search
 
+import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FilterList
@@ -30,7 +31,7 @@ import eu.kanade.tachiyomi.ui.entries.anime.AnimeScreen
 import eu.kanade.tachiyomi.ui.home.HomeScreen
 import eu.kanade.tachiyomi.ui.webview.WebViewScreen
 import kotlinx.coroutines.launch
-import mihon.presentation.core.util.collectAsLazyPagingItems
+import eu.kanade.presentation.util.collectAsPagedItems
 import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.ExtendedFloatingActionButton
@@ -87,8 +88,8 @@ data class AnimeSourceSearchScreen(
             }
             BrowseAnimeSourceContent(
                 source = screenModel.source,
-                animeList = screenModel.animePagerFlowFlow.collectAsLazyPagingItems(),
-                columns = screenModel.getColumnsPreference(LocalConfiguration.current.orientation),
+                animeList = screenModel.animePagerFlowFlow.collectAsPagedItems(),
+                columns = screenModel.getColumnsPreference(LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE),
                 displayMode = screenModel.displayMode,
                 snackbarHostState = snackbarHostState,
                 contentPadding = paddingValues,

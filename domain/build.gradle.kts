@@ -8,8 +8,7 @@ plugins {
 
 kotlin {
     androidTarget()
-    // Desktop app. Extensions management, storage and source paging stay in androidMain
-    // until the Explore screens are shared.
+    // Desktop app. Extensions management and storage stay in androidMain.
     jvm()
 
     applyDefaultHierarchyTemplate()
@@ -23,6 +22,8 @@ kotlin {
                 implementation(project.dependencies.platform(kotlinx.coroutines.bom))
                 implementation(kotlinx.coroutines.core)
                 implementation(kotlinx.serialization.json)
+                // PagingSource of the source listings, shared with the desktop app.
+                api(androidx.paging.common)
             }
         }
         androidMain {

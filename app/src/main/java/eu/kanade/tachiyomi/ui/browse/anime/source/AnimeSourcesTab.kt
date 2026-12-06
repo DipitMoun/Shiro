@@ -247,33 +247,11 @@ fun Screen.animeSourcesTab(
 
             AnimeExtensionsSectionDialogs(extensionsSection)
             extensionForBrowse?.let { extension ->
-                AlertDialog(
+                eu.kanade.presentation.browse.anime.ExtensionSourcePickerDialog(
+                    extension = extension,
                     onDismissRequest = { extensionForBrowse = null },
-                    title = { Text(text = stringResource(MR.strings.browse)) },
-                    text = {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            extension.sources.forEach { source ->
-                                TextButton(
-                                    onClick = {
-                                        extensionForBrowse = null
-                                        navigator.push(
-                                            BrowseAnimeSourceScreen(
-                                                sourceId = source.id,
-                                                listingQuery = GetRemoteAnime.QUERY_POPULAR,
-                                            ),
-                                        )
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Text(text = source.name, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Start)
-                                }
-                            }
-                        }
-                    },
-                    confirmButton = {
-                        TextButton(onClick = { extensionForBrowse = null }) {
-                            Text(text = stringResource(MR.strings.action_cancel))
-                        }
+                    onPick = { sourceId ->
+                        navigator.push(BrowseAnimeSourceScreen(sourceId = sourceId, listingQuery = GetRemoteAnime.QUERY_POPULAR))
                     },
                 )
             }

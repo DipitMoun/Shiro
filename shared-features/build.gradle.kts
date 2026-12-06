@@ -54,6 +54,8 @@ kotlin {
 
                 implementation(project.dependencies.platform(libs.coil.bom))
                 implementation(libs.coil.compose)
+                // Source listings (already in the app).
+                implementation(androidx.paging.compose)
             }
         }
         jvmMain {

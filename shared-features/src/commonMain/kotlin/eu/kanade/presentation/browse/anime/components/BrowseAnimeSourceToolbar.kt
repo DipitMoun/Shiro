@@ -22,7 +22,7 @@ import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
-import tachiyomi.source.local.entries.anime.LocalAnimeSource
+import eu.kanade.tachiyomi.source.anime.isLocal
 
 @Composable
 fun BrowseAnimeSourceToolbar(
@@ -32,15 +32,15 @@ fun BrowseAnimeSourceToolbar(
     displayMode: LibraryDisplayMode,
     onDisplayModeChange: (LibraryDisplayMode) -> Unit,
     navigateUp: () -> Unit,
-    onWebViewClick: () -> Unit,
+    onWebViewClick: (() -> Unit)?,
     onHelpClick: () -> Unit,
-    onSettingsClick: () -> Unit,
+    onSettingsClick: (() -> Unit)?,
     onSearch: (String) -> Unit,
     scrollBehavior: TopAppBarScrollBehavior? = null,
 ) {
     // Avoid capturing unstable source in actions lambda
     val title = source?.name
-    val isLocalSource = source is LocalAnimeSource
+    val isLocalSource = source?.isLocal() == true
     val isConfigurableSource = source is ConfigurableAnimeSource
 
     var selectingDisplayMode by remember { mutableStateOf(false) }
@@ -74,7 +74,7 @@ fun BrowseAnimeSourceToolbar(
                                     onClick = onHelpClick,
                                 ),
                             )
-                        } else {
+                        } else if (onWebViewClick != null) {
                             add(
                                 AppBar.OverflowAction(
                                     title = stringResource(MR.strings.action_open_in_web_view),
@@ -82,7 +82,7 @@ fun BrowseAnimeSourceToolbar(
                                 ),
                             )
                         }
-                        if (isConfigurableSource) {
+                        if (isConfigurableSource && onSettingsClick != null) {
                             add(
                                 AppBar.OverflowAction(
                                     title = stringResource(MR.strings.action_settings),

@@ -62,6 +62,9 @@ interface AnimeEntryPlatform {
     /** Drops the cached covers of a work leaving the library. */
     suspend fun removeCovers(anime: Anime)
 
+    /** Drops the cached background of a work leaving the library. */
+    suspend fun removeBackgrounds(anime: Anime) = Unit
+
     suspend fun updateFetchInterval(anime: Anime): Boolean
 
     suspend fun setSeen(episodes: List<Episode>, seen: Boolean)

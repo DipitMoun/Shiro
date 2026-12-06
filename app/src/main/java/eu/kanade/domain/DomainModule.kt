@@ -395,6 +395,10 @@ class DomainModule : InjektModule {
         addFactory { UpdateAnimeExtensionStores(get()) }
         addFactory { ToggleAnimeIncognito(get()) }
         addFactory { GetAnimeIncognitoState(get(), get(), get()) }
+        addFactory<eu.kanade.tachiyomi.ui.browse.anime.source.browse.AnimeSourceIncognito> {
+            val state = get<GetAnimeIncognitoState>()
+            eu.kanade.tachiyomi.ui.browse.anime.source.browse.AnimeSourceIncognito { state.await(it) }
+        }
 
         addSingletonFactory<MangaExtensionRepoRepository> { MangaExtensionRepoRepositoryImpl(get()) }
         addFactory { GetMangaExtensionRepo(get()) }

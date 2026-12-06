@@ -118,6 +118,17 @@ object SharedScreensModule {
         Injekt.addSingleton<EpisodeRepository>(EpisodeRepositoryImpl(anime.handler))
         Injekt.addSingleton<AnimeHistoryRepository>(AnimeHistoryRepositoryImpl(anime.handler))
         Injekt.addSingleton<AnimeSourceManager>(DesktopAnimeSourceManager(extensions))
+        Injekt.addSingleton<tachiyomi.domain.source.anime.repository.AnimeSourceRepository>(
+            tachiyomi.data.source.anime.AnimeSourceRepositoryImpl(Injekt.get(), anime.handler),
+        )
+        Injekt.addSingletonFactory { tachiyomi.domain.source.anime.interactor.GetRemoteAnime(Injekt.get()) }
+        // No global incognito mode on the PC: only the extensions marked incognito.
+        Injekt.addSingleton<eu.kanade.tachiyomi.ui.browse.anime.source.browse.AnimeSourceIncognito>(
+            eu.kanade.tachiyomi.ui.browse.anime.source.browse.AnimeSourceIncognito { sourceId ->
+                val pkg = extensions.installed.value.firstOrNull { ext -> ext.sources.any { it.id == sourceId } }?.pkgName
+                pkg != null && pkg in Injekt.get<SourcePreferences>().incognitoAnimeExtensions().get()
+            },
+        )
         Injekt.addSingleton<eu.kanade.tachiyomi.extension.anime.AnimeExtensionPlatform>(DesktopAnimeExtensionPlatform(extensions))
         Injekt.addSingleton<mihon.domain.extension.anime.repository.AnimeExtensionStoreRepository>(DesktopAnimeExtensionStores(extensions))
         Injekt.addSingletonFactory { mihon.domain.extension.anime.interactor.GetAnimeExtensionStores(Injekt.get()) }

@@ -27,5 +27,7 @@ fun AnimeSource.getNameForAnimeInfo(): String {
 
 fun AnimeSource.isLocalOrStub(): Boolean = id == LOCAL_SOURCE_ID || this is StubAnimeSource
 
+fun AnimeSource.isLocal(): Boolean = id == LOCAL_SOURCE_ID
+
 // LocalAnimeSource.ID and LocalMangaSource.ID (source-local is Android only).
 private const val LOCAL_SOURCE_ID = 0L

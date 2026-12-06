@@ -1,5 +1,23 @@
 package shiro.desktop.shared
 
+import androidx.paging.PagingDataEvent
+import androidx.paging.PagingDataPresenter
+import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
+import eu.kanade.tachiyomi.animesource.model.AnimeRelation
+import eu.kanade.tachiyomi.animesource.model.AnimesPage
+import eu.kanade.tachiyomi.animesource.model.SAnime
+import eu.kanade.tachiyomi.animesource.model.SAnimeEpisodeUpdate
+import eu.kanade.tachiyomi.animesource.model.SAnimeSeasonUpdate
+import eu.kanade.tachiyomi.animesource.model.SEpisode
+import eu.kanade.tachiyomi.ui.browse.anime.source.browse.BrowseAnimeSourceScreenModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import tachiyomi.data.source.anime.AnimeSourceRepositoryImpl
+import tachiyomi.domain.library.service.LibraryPreferences
+import tachiyomi.domain.source.anime.interactor.GetRemoteAnime
 import eu.kanade.shared.model.dispose
 import eu.kanade.tachiyomi.data.multisource.MultiSourceAnimeSource
 import eu.kanade.tachiyomi.data.multisource.MultiSourceWorkOpener
@@ -168,6 +186,68 @@ class SharedScreensModuleTest {
         } finally {
             model.dispose()
         }
+    }
+
+    @Test
+    fun `browsing a source pages its popular works and a long press adds one to the library`() = runBlocking<Unit> {
+        val source = TwoWorksSource()
+        val base = Injekt.get<AnimeSourceManager>()
+        val manager = object : AnimeSourceManager by base {
+            override fun get(sourceKey: Long) = if (sourceKey == source.id) source else base.get(sourceKey)
+            override fun getOrStub(sourceKey: Long) = if (sourceKey == source.id) source else base.getOrStub(sourceKey)
+        }
+        Injekt.get<LibraryPreferences>().defaultAnimeCategory().set(0)
+        val model = BrowseAnimeSourceScreenModel(
+            sourceId = source.id,
+            listingQuery = GetRemoteAnime.QUERY_POPULAR,
+            sourceManager = manager,
+            getRemoteAnime = GetRemoteAnime(AnimeSourceRepositoryImpl(manager, anime.handler)),
+        )
+        val presenter = object : PagingDataPresenter<StateFlow<Anime>>(Dispatchers.Main, null) {
+            override suspend fun presentPagingDataEvent(event: PagingDataEvent<StateFlow<Anime>>) = Unit
+        }
+        val collecting = launch(Dispatchers.Main) {
+            model.animePagerFlowFlow.collectLatest { pager -> pager.collectLatest { presenter.collectFrom(it) } }
+        }
+        try {
+            withTimeout(10_000) { while (presenter.size < 2) delay(50) }
+            val works = presenter.snapshot().items.map { it.value }
+            works.map { it.title } shouldBe listOf("Alpha", "Beta")
+
+            model.addFavorite(works.first())
+            val repository = Injekt.get<AnimeRepository>()
+            withTimeout(10_000) { while (!repository.getAnimeById(works.first().id).favorite) delay(50) }
+            repository.getAnimeById(works.last().id).favorite shouldBe false
+        } finally {
+            collecting.cancel()
+            model.dispose()
+        }
+    }
+
+    private class TwoWorksSource : eu.kanade.tachiyomi.animesource.AnimeSource {
+        override val id = 4242L
+        override val name = "Deux oeuvres"
+        override val supportsLatest = false
+        override suspend fun getPopularAnime(page: Int) = AnimesPage(
+            listOf("Alpha", "Beta").map { title -> SAnime.create().apply { url = "/$title"; this.title = title } },
+            hasNextPage = false,
+        )
+        override suspend fun getLatestUpdates(page: Int): AnimesPage = error("not used")
+        override suspend fun getSearchAnime(page: Int, query: String, filters: AnimeFilterList): AnimesPage =
+            error("not used")
+        override suspend fun getAnimeEpisodeUpdate(
+            anime: SAnime,
+            episodes: List<SEpisode>,
+            fetchDetails: Boolean,
+            fetchEpisodes: Boolean,
+        ): SAnimeEpisodeUpdate = error("not used")
+        override suspend fun getAnimeSeasonUpdate(
+            anime: SAnime,
+            seasons: List<SAnime>,
+            fetchDetails: Boolean,
+            fetchSeasons: Boolean,
+        ): SAnimeSeasonUpdate = error("not used")
+        override suspend fun getRelatedAnimeList(anime: SAnime): List<AnimeRelation> = emptyList()
     }
 
     companion object {

@@ -1,5 +1,8 @@
 package shiro.desktop.shared
 
+import eu.kanade.presentation.browse.anime.ExtensionSourcePickerDialog
+import eu.kanade.tachiyomi.ui.browse.anime.source.browse.BrowseAnimeSourceScreenModel
+import tachiyomi.domain.source.anime.interactor.GetRemoteAnime
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
@@ -40,8 +43,8 @@ import tachiyomi.presentation.core.components.material.Scaffold
 /**
  * Explorer, as on the phone: the mobile discovery page (catalogue carousel, recommendations).
  * A work opens as a multi-source anime on the PC work sheet. Telegram and local files are not on
- * the PC, so their cards are hidden. The mobile extensions section follows; the extension
- * details, the repositories and source browsing are still the PC screen behind [onSources].
+ * the PC, so their cards are hidden. The mobile extensions section follows, with the phone's
+ * extension page, repositories and source browsing.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -51,6 +54,7 @@ fun SharedExplore(
     covers: Covers,
     playback: Playback,
     onSources: () -> Unit,
+    onEditCategories: () -> Unit,
 ) {
     val screenModel = remember { AnimeDiscoverScreenModel() }
     DisposableEffect(Unit) { onDispose { screenModel.dispose() } }
@@ -66,6 +70,13 @@ fun SharedExplore(
     val listState = rememberLazyListState()
     var showStores by remember { mutableStateOf(false) }
     var detailsPkg by remember { mutableStateOf<String?>(null) }
+    var browseSourceId by remember { mutableStateOf<Long?>(null) }
+    var pickSourceOf by remember { mutableStateOf<AnimeExtension.Installed?>(null) }
+    // Kept while a work opened from the listing is shown, so coming back keeps the page.
+    val browseModel = remember(browseSourceId) {
+        browseSourceId?.let { BrowseAnimeSourceScreenModel(it, GetRemoteAnime.QUERY_POPULAR) }
+    }
+    DisposableEffect(browseModel) { onDispose { browseModel?.dispose() } }
 
     // The phone's extensions section, under the discovery page as on the phone.
     val extensionsModel = remember { AnimeExtensionsScreenModel() }
@@ -88,10 +99,15 @@ fun SharedExplore(
             onUninstallExtension = extensionsModel::uninstallExtension,
             onUpdateExtension = extensionsModel::updateExtension,
             onTrustExtension = extensionsModel::trustExtension,
-            // Source browsing is still the PC screen.
             onOpenExtension = { detailsPkg = it.pkgName },
             onClickUpdateAll = extensionsModel::updateAllExtensions,
-            onBrowseExtension = { onSources() },
+            onBrowseExtension = { extension ->
+                when (extension.sources.size) {
+                    0 -> Unit
+                    1 -> browseSourceId = extension.sources.first().id
+                    else -> pickSourceOf = extension
+                }
+            },
             onOpenFilter = null,
             onOpenRepos = { showStores = true },
             icon = { extension, modifier -> ExtensionIcon(extension, extensionsState, covers, modifier) },
@@ -101,6 +117,17 @@ fun SharedExplore(
     val animeId = openAnimeId
     if (animeId != null) {
         AnimeWork(animeId, library, playback, onBack = { openAnimeId = null })
+        return
+    }
+    if (browseModel != null) {
+        TachiyomiTheme {
+            SharedBrowseSource(
+                screenModel = browseModel,
+                onBack = { browseSourceId = null },
+                onOpenAnime = { openAnimeId = it },
+                onEditCategories = onEditCategories,
+            )
+        }
         return
     }
     detailsPkg?.let { pkg ->
@@ -140,6 +167,13 @@ fun SharedExplore(
                 },
             )
             AnimeExtensionsSectionDialogs(extensionsSection)
+            pickSourceOf?.let { extension ->
+                ExtensionSourcePickerDialog(
+                    extension = extension,
+                    onDismissRequest = { pickSourceOf = null },
+                    onPick = { browseSourceId = it },
+                )
+            }
         }
     }
 }

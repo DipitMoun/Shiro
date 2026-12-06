@@ -20,7 +20,7 @@ import eu.kanade.tachiyomi.ui.browse.anime.migration.search.MigrateAnimeDialog
 import eu.kanade.tachiyomi.ui.browse.anime.migration.search.MigrateAnimeDialogScreenModel
 import eu.kanade.tachiyomi.ui.entries.anime.AnimeScreen
 import eu.kanade.tachiyomi.ui.webview.WebViewScreen
-import mihon.presentation.core.util.collectAsLazyPagingItems
+import eu.kanade.presentation.util.collectAsPagedItems
 import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.screens.LoadingScreen
@@ -59,7 +59,7 @@ data class MigrateSeasonSelectScreen(
             }
             BrowseAnimeSourceContent(
                 source = screenModel.source,
-                animeList = screenModel.seasonPagerFlowFlow.collectAsLazyPagingItems(),
+                animeList = screenModel.seasonPagerFlowFlow.collectAsPagedItems(),
                 columns = screenModel.getColumnsPreference(LocalConfiguration.current.orientation),
                 displayMode = screenModel.displayMode,
                 snackbarHostState = snackbarHostState,

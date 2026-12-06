@@ -1,6 +1,5 @@
 package eu.kanade.tachiyomi.ui.browse.anime.source.browse
 
-import android.content.res.Configuration
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -11,22 +10,19 @@ import androidx.paging.PagingConfig
 import androidx.paging.cachedIn
 import androidx.paging.filter
 import androidx.paging.map
-import cafe.adriel.voyager.core.model.StateScreenModel
-import cafe.adriel.voyager.core.model.screenModelScope
 import eu.kanade.core.preference.asState
-import eu.kanade.domain.entries.anime.interactor.UpdateAnime
 import eu.kanade.domain.entries.anime.model.toDomainAnime
-import eu.kanade.domain.source.anime.interactor.GetAnimeIncognitoState
 import eu.kanade.domain.source.service.SourcePreferences
-import eu.kanade.domain.track.anime.interactor.AddAnimeTracks
-import eu.kanade.presentation.util.ioCoroutineScope
+import eu.kanade.shared.model.StateScreenModel
+import eu.kanade.shared.model.screenModelScope
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
-import eu.kanade.tachiyomi.data.cache.AnimeBackgroundCache
-import eu.kanade.tachiyomi.data.cache.AnimeCoverCache
-import eu.kanade.tachiyomi.util.removeBackgrounds
-import eu.kanade.tachiyomi.util.removeCovers
+import eu.kanade.tachiyomi.ui.entries.anime.AnimeEntryPlatform
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
@@ -46,14 +42,12 @@ import tachiyomi.domain.entries.anime.interactor.GetAnime
 import tachiyomi.domain.entries.anime.interactor.GetDuplicateLibraryAnime
 import tachiyomi.domain.entries.anime.interactor.NetworkToLocalAnime
 import tachiyomi.domain.entries.anime.model.Anime
-import tachiyomi.domain.entries.anime.model.toAnimeUpdate
 import tachiyomi.domain.items.episode.interactor.SetAnimeDefaultEpisodeFlags
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.source.anime.interactor.GetRemoteAnime
 import tachiyomi.domain.source.anime.service.AnimeSourceManager
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
-import java.time.Instant
 import eu.kanade.tachiyomi.animesource.model.AnimeFilter as AnimeSourceModelFilter
 
 class BrowseAnimeSourceScreenModel(
@@ -62,8 +56,6 @@ class BrowseAnimeSourceScreenModel(
     sourceManager: AnimeSourceManager = Injekt.get(),
     sourcePreferences: SourcePreferences = Injekt.get(),
     private val libraryPreferences: LibraryPreferences = Injekt.get(),
-    private val coverCache: AnimeCoverCache = Injekt.get(),
-    private val backgroundCache: AnimeBackgroundCache = Injekt.get(),
     private val getRemoteAnime: GetRemoteAnime = Injekt.get(),
     private val getDuplicateAnimelibAnime: GetDuplicateLibraryAnime = Injekt.get(),
     private val getCategories: GetAnimeCategories = Injekt.get(),
@@ -71,9 +63,8 @@ class BrowseAnimeSourceScreenModel(
     private val setAnimeDefaultEpisodeFlags: SetAnimeDefaultEpisodeFlags = Injekt.get(),
     private val getAnime: GetAnime = Injekt.get(),
     private val networkToLocalAnime: NetworkToLocalAnime = Injekt.get(),
-    private val updateAnime: UpdateAnime = Injekt.get(),
-    private val addTracks: AddAnimeTracks = Injekt.get(),
-    private val getIncognitoState: GetAnimeIncognitoState = Injekt.get(),
+    private val platform: AnimeEntryPlatform = Injekt.get(),
+    incognito: AnimeSourceIncognito = Injekt.get(),
 ) : StateScreenModel<BrowseAnimeSourceScreenModel.State>(State(Listing.valueOf(listingQuery))) {
 
     var displayMode by sourcePreferences.sourceDisplayMode().asState(screenModelScope)
@@ -97,9 +88,16 @@ class BrowseAnimeSourceScreenModel(
             )
         }
 
-        if (!getIncognitoState.await(source.id)) {
+        if (!incognito.isIncognito(source.id)) {
             sourcePreferences.lastUsedAnimeSource().set(source.id)
         }
+    }
+
+    private val ioCoroutineScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+
+    override fun onDispose() {
+        ioCoroutineScope.cancel()
+        super.onDispose()
     }
 
     /**
@@ -124,8 +122,7 @@ class BrowseAnimeSourceScreenModel(
         }
         .stateIn(ioCoroutineScope, SharingStarted.Lazily, emptyFlow())
 
-    fun getColumnsPreference(orientation: Int): GridCells {
-        val isLandscape = orientation == Configuration.ORIENTATION_LANDSCAPE
+    fun getColumnsPreference(isLandscape: Boolean): GridCells {
         val columns = if (isLandscape) {
             libraryPreferences.animeLandscapeColumns()
         } else {
@@ -135,8 +132,7 @@ class BrowseAnimeSourceScreenModel(
     }
 
     // returns the number from the size slider
-    fun getColumnsPreferenceForCurrentOrientation(orientation: Int): Int {
-        val isLandscape = orientation == Configuration.ORIENTATION_LANDSCAPE
+    fun getColumnsPreferenceForCurrentOrientation(isLandscape: Boolean): Int {
         return if (isLandscape) {
             libraryPreferences.animeLandscapeColumns()
         } else {
@@ -224,23 +220,15 @@ class BrowseAnimeSourceScreenModel(
      */
     fun changeAnimeFavorite(anime: Anime) {
         screenModelScope.launch {
-            var new = anime.copy(
-                favorite = !anime.favorite,
-                dateAdded = when (anime.favorite) {
-                    true -> 0
-                    false -> Instant.now().toEpochMilli()
-                },
-            )
-
-            if (!new.favorite) {
-                new = new.removeCovers(coverCache)
-                new = new.removeBackgrounds(backgroundCache)
+            if (anime.favorite) {
+                platform.updateFavorite(anime.id, false)
+                platform.removeCovers(anime)
+                platform.removeBackgrounds(anime)
             } else {
                 setAnimeDefaultEpisodeFlags.await(anime)
-                addTracks.bindEnhancedTrackers(anime, source)
+                platform.bindEnhancedTrackers(anime, source)
+                platform.updateFavorite(anime.id, true)
             }
-
-            updateAnime.await(new.toAnimeUpdate())
         }
     }
 

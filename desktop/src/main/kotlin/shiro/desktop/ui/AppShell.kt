@@ -120,7 +120,11 @@ fun ShiroApp(
                                 Box(Modifier.weight(1f)) { AnimeScreen(extensions, library, covers, playback) }
                             }
                         } else {
-                            SharedExplore(extensions, library, covers, playback, onSources = { exploreSources = true })
+                            SharedExplore(
+                                extensions, library, covers, playback,
+                                onSources = { exploreSources = true },
+                                onEditCategories = { moreEntry = MoreEntry.Categories; onPlace(Place.More) },
+                            )
                         }
                         Place.More -> when (moreEntry) {
                             null -> SharedMore(

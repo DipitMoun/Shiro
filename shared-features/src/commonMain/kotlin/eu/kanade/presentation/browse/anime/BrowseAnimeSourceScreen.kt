@@ -13,9 +13,8 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.paging.LoadState
-import androidx.paging.compose.LazyPagingItems
+import eu.kanade.presentation.util.PagedItems
 import eu.kanade.presentation.browse.anime.components.BrowseAnimeSourceComfortableGrid
 import eu.kanade.presentation.browse.anime.components.BrowseAnimeSourceCompactGrid
 import eu.kanade.presentation.browse.anime.components.BrowseAnimeSourceList
@@ -23,8 +22,8 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.animesource.AnimeSource
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.StateFlow
-import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.source.anime.model.StubAnimeSource
@@ -34,38 +33,38 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.EmptyScreenAction
 import tachiyomi.presentation.core.screens.LoadingScreen
-import tachiyomi.source.local.entries.anime.LocalAnimeSource
+import eu.kanade.tachiyomi.source.anime.isLocal
 
 @Composable
 fun BrowseAnimeSourceContent(
     source: AnimeSource?,
-    animeList: LazyPagingItems<StateFlow<Anime>>,
+    animeList: PagedItems<StateFlow<Anime>>,
     columns: GridCells,
     entries: Int = 0,
     topBarHeight: Int = 0,
     displayMode: LibraryDisplayMode,
     snackbarHostState: SnackbarHostState,
     contentPadding: PaddingValues,
-    onWebViewClick: () -> Unit,
+    onWebViewClick: (() -> Unit)?,
     onHelpClick: () -> Unit,
     onLocalAnimeSourceHelpClick: () -> Unit,
     onAnimeClick: (Anime) -> Unit,
     onAnimeLongClick: (Anime) -> Unit,
 ) {
-    val context = LocalContext.current
+    val retryLabel = stringResource(MR.strings.action_retry)
 
     val errorState = animeList.loadState.refresh.takeIf { it is LoadState.Error }
         ?: animeList.loadState.append.takeIf { it is LoadState.Error }
 
     val getErrorMessage: (LoadState.Error) -> String = { state ->
-        with(context) { state.error.formattedMessage }
+        state.error.formattedMessage
     }
 
     LaunchedEffect(errorState) {
         if (animeList.itemCount > 0 && errorState != null && errorState is LoadState.Error) {
             val result = snackbarHostState.showSnackbar(
                 message = getErrorMessage(errorState),
-                actionLabel = context.stringResource(MR.strings.action_retry),
+                actionLabel = retryLabel,
                 duration = SnackbarDuration.Indefinite,
             )
             when (result) {
@@ -79,7 +78,7 @@ fun BrowseAnimeSourceContent(
         EmptyScreen(
             modifier = Modifier.padding(contentPadding),
             message = getErrorMessage(errorState),
-            actions = if (source is LocalAnimeSource) {
+            actions = if (source?.isLocal() == true) {
                 persistentListOf(
                     EmptyScreenAction(
                         stringRes = MR.strings.local_source_help_guide,
@@ -88,23 +87,25 @@ fun BrowseAnimeSourceContent(
                     ),
                 )
             } else {
-                persistentListOf(
+                listOfNotNull(
                     EmptyScreenAction(
                         stringRes = MR.strings.action_retry,
                         icon = Icons.Outlined.Refresh,
                         onClick = animeList::refresh,
                     ),
-                    EmptyScreenAction(
-                        stringRes = MR.strings.action_open_in_web_view,
-                        icon = Icons.Outlined.Public,
-                        onClick = onWebViewClick,
-                    ),
+                    onWebViewClick?.let {
+                        EmptyScreenAction(
+                            stringRes = MR.strings.action_open_in_web_view,
+                            icon = Icons.Outlined.Public,
+                            onClick = it,
+                        )
+                    },
                     EmptyScreenAction(
                         stringRes = MR.strings.label_help,
                         icon = Icons.AutoMirrored.Outlined.HelpOutline,
                         onClick = onHelpClick,
                     ),
-                )
+                ).toImmutableList()
             },
         )
 
