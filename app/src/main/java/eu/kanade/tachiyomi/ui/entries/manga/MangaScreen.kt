@@ -376,6 +376,7 @@ class MangaScreen(
                     isManga = true,
                     onValueChanged = { interval: Int -> screenModel.setFetchInterval(dialog.manga, interval) }
                         .takeIf { screenModel.isUpdateIntervalEnabled },
+                    allowCustomInterval = !eu.kanade.tachiyomi.util.system.isReleaseBuildType,
                 )
             }
         }

@@ -150,6 +150,7 @@ dependencies {
     runtimeOnly(files(slimIcons))
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
+    implementation(kotlinx.immutables)
     // The core set only (under 1 MB): the extended one adds about 37 MB to the installers.
     implementation("org.jetbrains.compose.material:material-icons-core-desktop:1.7.3")
     implementation(libs.kotlinx.coroutines.swing)

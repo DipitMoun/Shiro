@@ -34,7 +34,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.category.components.ChangeCategoryDialog
 import eu.kanade.presentation.entries.anime.AnimeScreen
+import eu.kanade.presentation.entries.anime.DuplicateAnimeDialog
+import eu.kanade.presentation.entries.anime.EpisodeSettingsDialog
+import eu.kanade.presentation.entries.anime.SeasonSettingsDialog
+import eu.kanade.presentation.entries.components.SetIntervalDialog
 import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.shared.model.dispose
 import eu.kanade.tachiyomi.animesource.AnimeSource
@@ -163,8 +168,10 @@ fun SharedAnimeEntry(
             onCoverClicked = {},
             onShareClicked = null,
             onDownloadActionClicked = null,
-            onEditCategoryClicked = null,
-            onEditFetchIntervalClicked = null,
+            onEditCategoryClicked = screenModel::showChangeCategoryDialog.takeIf { success.anime.favorite },
+            onEditFetchIntervalClicked = screenModel::showSetAnimeFetchIntervalDialog.takeIf {
+                screenModel.isUpdateIntervalEnabled && success.anime.favorite
+            },
             onMigrateClicked = null,
             changeAnimeSkipIntro = null,
             onMultiBookmarkClicked = screenModel::bookmarkEpisodes,
@@ -182,6 +189,8 @@ fun SharedAnimeEntry(
             onRelatedAnimeLongClicked = {},
             relatedAnimeDisplayMode = screenModel.relatedAnimeDisplayMode,
         )
+
+        EntryDialogs(success, screenModel, onOpenAnime)
 
         playing?.let { episode ->
             PlayerChoice(
@@ -281,3 +290,66 @@ private fun Throwable.playerError(source: AnimeSource): String =
 
 private const val NO_EXTENSION =
     "Aucune extension installée. Ajoute-en dans Explorer, Sources et extensions, pour lire les épisodes."
+
+/** The dialogs of the work page that make sense on the PC (no downloads, trackers or migration yet). */
+@Composable
+private fun EntryDialogs(state: AnimeScreenModel.State.Success, screenModel: AnimeScreenModel, onOpenAnime: (Long) -> Unit) {
+    val dismiss = screenModel::dismissDialog
+    when (val dialog = state.dialog) {
+        is AnimeScreenModel.Dialog.ChangeCategory -> ChangeCategoryDialog(
+            initialSelection = dialog.initialSelection,
+            onDismissRequest = dismiss,
+            onEditCategories = null,
+            onConfirm = { include, _ -> screenModel.moveAnimeToCategoriesAndAddToLibrary(dialog.anime, include) },
+        )
+        is AnimeScreenModel.Dialog.DuplicateAnime -> DuplicateAnimeDialog(
+            onDismissRequest = dismiss,
+            onConfirm = { screenModel.toggleFavorite(onRemoved = {}, checkDuplicate = false) },
+            onOpenAnime = { onOpenAnime(dialog.duplicate.id) },
+            onMigrate = { onOpenAnime(dialog.duplicate.id) },
+        )
+        AnimeScreenModel.Dialog.EpisodeSettingsSheet -> EpisodeSettingsDialog(
+            onDismissRequest = dismiss,
+            anime = state.anime,
+            onDownloadFilterChanged = screenModel::setDownloadedFilter,
+            onUnseenFilterChanged = screenModel::setUnseenFilter,
+            onBookmarkedFilterChanged = screenModel::setBookmarkedFilter,
+            onFillermarkedFilterChanged = screenModel::setFillermarkedFilter,
+            onSortModeChanged = screenModel::setSorting,
+            onDisplayModeChanged = screenModel::setDisplayMode,
+            onShowPreviewsEnabled = screenModel::showEpisodePreviews,
+            onShowSummariesEnabled = screenModel::showEpisodeSummaries,
+            onSetAsDefault = screenModel::setCurrentSettingsAsDefault,
+        )
+        AnimeScreenModel.Dialog.SeasonSettingsSheet -> SeasonSettingsDialog(
+            onDismissRequest = dismiss,
+            anime = state.anime,
+            onDownloadFilterChanged = screenModel::setSeasonDownloadedFilter,
+            onUnseenFilterChanged = screenModel::setSeasonUnseenFilter,
+            onStartedFilterChanged = screenModel::setSeasonStartedFilter,
+            onCompletedFilterChanged = screenModel::setSeasonCompletedFilter,
+            onBookmarkedFilterChanged = screenModel::setSeasonBookmarkedFilter,
+            onFillermarkedFilterChanged = screenModel::setSeasonFillermarkedFilter,
+            onSortModeChanged = screenModel::setSeasonSorting,
+            onDisplayGridModeChanged = screenModel::setSeasonDisplayGridMode,
+            onDisplayGridSizeChanged = screenModel::setSeasonDisplayGridSize,
+            onOverlayDownloadedChanged = screenModel::setSeasonDownloadOverlay,
+            onOverlayUnseenChanged = screenModel::setSeasonUnseenOverlay,
+            onOverlayLocalChanged = screenModel::setSeasonLocalOverlay,
+            onOverlayLangChanged = screenModel::setSeasonLangOverlay,
+            onOverlayContinueChanged = screenModel::setSeasonContinueOverlay,
+            onDisplayModeChanged = screenModel::setSeasonDisplayMode,
+            onSetAsDefault = screenModel::setSeasonCurrentSettingsAsDefault,
+        )
+        is AnimeScreenModel.Dialog.SetAnimeFetchInterval -> SetIntervalDialog(
+            interval = dialog.anime.fetchInterval,
+            nextUpdate = dialog.anime.expectedNextUpdate,
+            onDismissRequest = dismiss,
+            isManga = false,
+            onValueChanged = { interval: Int -> screenModel.setFetchInterval(dialog.anime, interval) }
+                .takeIf { screenModel.isUpdateIntervalEnabled },
+        )
+        // Downloads, trackers, migration, cover viewer, skip intro and qualities come later.
+        else -> if (dialog != null) LaunchedEffect(dialog) { dismiss() }
+    }
+}

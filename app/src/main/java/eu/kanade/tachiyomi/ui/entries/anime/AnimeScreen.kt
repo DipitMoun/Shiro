@@ -510,6 +510,7 @@ class AnimeScreen(
                     isManga = false,
                     onValueChanged = { interval: Int -> screenModel.setFetchInterval(dialog.anime, interval) }
                         .takeIf { screenModel.isUpdateIntervalEnabled },
+                    allowCustomInterval = !eu.kanade.tachiyomi.util.system.isReleaseBuildType,
                 )
             }
             AnimeScreenModel.Dialog.ChangeAnimeSkipIntro -> {

@@ -10,6 +10,7 @@ import eu.kanade.tachiyomi.ui.entries.anime.AnimeScreenModel
 import eu.kanade.tachiyomi.ui.library.anime.AnimeLibraryScreenModel
 import eu.kanade.tachiyomi.ui.library.manga.MangaLibraryScreenModel
 import io.kotest.matchers.shouldBe
+import tachiyomi.core.common.preference.TriState
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -115,6 +116,34 @@ class SharedScreensModuleTest {
             } as AnimeScreenModel.State.Success
             loaded.anime.title shouldBe "Mushishi"
             loaded.processedEpisodes.map { it.episode.name }.toSet() shouldBe setOf("Episode 1.0", "Episode 2.0")
+        } finally {
+            model.dispose()
+        }
+    }
+
+    @Test
+    fun `the episode settings of the work page filter out the seen episodes`() = runBlocking<Unit> {
+        val animeId = Injekt.get<AnimeRepository>().insertAnime(
+            Anime.create().copy(source = 7L, url = "/kino", title = "Kino", initialized = true),
+        )!!
+        Injekt.get<EpisodeRepository>().addAllEpisodes(
+            listOf(1.0, 2.0).map { n ->
+                Episode.create().copy(animeId = animeId, url = "/kino/$n", name = "Episode $n", episodeNumber = n, seen = n == 1.0)
+            },
+        )
+
+        val model = AnimeScreenModel(animeId, isFromSource = false)
+        try {
+            withTimeout(10_000) { model.state.first { it is AnimeScreenModel.State.Success && it.episodes.size == 2 } }
+            model.showSettingsDialog()
+            (model.state.value as AnimeScreenModel.State.Success).dialog shouldBe AnimeScreenModel.Dialog.EpisodeSettingsSheet
+
+            model.setUnseenFilter(TriState.ENABLED_IS)
+
+            val filtered = withTimeout(10_000) {
+                model.state.first { (it as? AnimeScreenModel.State.Success)?.processedEpisodes?.count() == 1 }
+            } as AnimeScreenModel.State.Success
+            filtered.processedEpisodes.map { it.episode.name }.toList() shouldBe listOf("Episode 2.0")
         } finally {
             model.dispose()
         }

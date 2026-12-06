@@ -17,7 +17,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import aniyomi.domain.anime.SeasonDisplayMode
-import eu.kanade.domain.base.BasePreferences
+import eu.kanade.domain.base.downloadedOnlyPreference
+import tachiyomi.core.common.preference.PreferenceStore
 import eu.kanade.domain.entries.anime.model.seasonDownloadedFilter
 import eu.kanade.presentation.components.TabbedDialog
 import eu.kanade.presentation.components.TabbedDialogPaddings
@@ -76,7 +77,7 @@ fun SeasonSettingsDialog(
         )
     }
 
-    val downloadedOnly = remember { Injekt.get<BasePreferences>().downloadedOnly().get() }
+    val downloadedOnly = remember { Injekt.get<PreferenceStore>().downloadedOnlyPreference().get() }
 
     TabbedDialog(
         onDismissRequest = onDismissRequest,

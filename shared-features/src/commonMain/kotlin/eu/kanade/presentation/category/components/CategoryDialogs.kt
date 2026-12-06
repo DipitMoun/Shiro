@@ -202,20 +202,27 @@ fun CategoryDeleteDialog(
 fun ChangeCategoryDialog(
     initialSelection: ImmutableList<CheckboxState<Category>>,
     onDismissRequest: () -> Unit,
-    onEditCategories: () -> Unit,
+    /** Opens the categories screen; null hides the edit buttons (no such screen on the PC yet). */
+    onEditCategories: (() -> Unit)?,
     onConfirm: (List<Long>, List<Long>) -> Unit,
 ) {
     if (initialSelection.isEmpty()) {
         AlertDialog(
             onDismissRequest = onDismissRequest,
             confirmButton = {
-                tachiyomi.presentation.core.components.material.TextButton(
-                    onClick = {
-                        onDismissRequest()
-                        onEditCategories()
-                    },
-                ) {
-                    Text(text = stringResource(MR.strings.action_edit_categories))
+                if (onEditCategories != null) {
+                    tachiyomi.presentation.core.components.material.TextButton(
+                        onClick = {
+                            onDismissRequest()
+                            onEditCategories()
+                        },
+                    ) {
+                        Text(text = stringResource(MR.strings.action_edit_categories))
+                    }
+                } else {
+                    tachiyomi.presentation.core.components.material.TextButton(onClick = onDismissRequest) {
+                        Text(text = stringResource(MR.strings.action_ok))
+                    }
                 }
             },
             title = {
@@ -235,11 +242,13 @@ fun ChangeCategoryDialog(
         onDismissRequest = onDismissRequest,
         confirmButton = {
             Row {
-                tachiyomi.presentation.core.components.material.TextButton(onClick = {
-                    onDismissRequest()
-                    onEditCategories()
-                }) {
-                    Text(text = stringResource(MR.strings.action_edit))
+                if (onEditCategories != null) {
+                    tachiyomi.presentation.core.components.material.TextButton(onClick = {
+                        onDismissRequest()
+                        onEditCategories()
+                    }) {
+                        Text(text = stringResource(MR.strings.action_edit))
+                    }
                 }
                 Spacer(modifier = Modifier.weight(1f))
                 tachiyomi.presentation.core.components.material.TextButton(onClick = onDismissRequest) {
