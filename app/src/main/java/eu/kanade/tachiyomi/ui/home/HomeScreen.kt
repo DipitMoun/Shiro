@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.ui.home
 
 import eu.kanade.domain.ui.model.tabs
 import eu.kanade.domain.ui.model.moreTab
+import eu.kanade.domain.ui.model.tab
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility

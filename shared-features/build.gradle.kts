@@ -44,6 +44,8 @@ kotlin {
                 implementation(composeLibs.ui.util)
 
                 implementation(composeLibs.activity)
+                // Monet theme colors (already in the app, the APK does not change).
+                implementation(libs.material)
                 api(libs.voyager.screenmodel)
                 implementation(aniyomilibs.ffmpeg.kit)
 

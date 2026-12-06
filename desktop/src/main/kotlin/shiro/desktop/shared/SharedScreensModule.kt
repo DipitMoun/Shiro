@@ -2,6 +2,7 @@ package shiro.desktop.shared
 
 import androidx.compose.ui.graphics.ImageBitmap
 import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.library.LibraryPlatform
 import eu.kanade.presentation.util.DesktopImageLoader
 import eu.kanade.shared.SharedDesktop
@@ -83,6 +84,7 @@ object SharedScreensModule {
         Injekt.addSingleton<PreferenceStore>(FilePreferenceStore(File(dataDir, "settings/preferences.properties")))
         Injekt.addSingletonFactory { LibraryPreferences(Injekt.get()) }
         Injekt.addSingletonFactory { SourcePreferences(Injekt.get()) }
+        Injekt.addSingletonFactory { UiPreferences(Injekt.get()) }
 
         // Anime
         Injekt.addSingleton<AnimeRepository>(AnimeRepositoryImpl(anime.handler))

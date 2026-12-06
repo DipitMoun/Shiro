@@ -53,6 +53,7 @@ import eu.kanade.tachiyomi.network.NetworkPreferences
 import eu.kanade.tachiyomi.ui.base.delegate.SecureActivityDelegate
 import eu.kanade.tachiyomi.util.system.DeviceUtil
 import eu.kanade.tachiyomi.util.system.GLUtil
+import eu.kanade.tachiyomi.util.system.isDynamicColorAvailable
 import eu.kanade.tachiyomi.util.system.WebViewUtil
 import eu.kanade.tachiyomi.util.system.animatorDurationScale
 import eu.kanade.tachiyomi.util.system.cancelNotification
@@ -95,6 +96,7 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         ShiroLog.sink = AndroidLogSink
         ShiroLog.systemSink = AndroidSystemLogSink
         eu.kanade.shared.SharedConfig.isReleaseBuild = eu.kanade.tachiyomi.util.system.isReleaseBuildType
+        eu.kanade.shared.SharedConfig.isDynamicColorAvailable = DeviceUtil.isDynamicColorAvailable
 
         // Matrix Rust SDK: rustls-platform-verifier needs the Android Context
         // before the first TLS handshake, then initPlatform starts the FFI

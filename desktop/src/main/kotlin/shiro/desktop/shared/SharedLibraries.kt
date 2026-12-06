@@ -24,6 +24,7 @@ import eu.kanade.presentation.library.anime.AnimeLibraryNavigation
 import eu.kanade.presentation.library.anime.AnimeLibraryScreen
 import eu.kanade.presentation.library.manga.MangaLibraryNavigation
 import eu.kanade.presentation.library.manga.MangaLibraryScreen
+import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.shared.model.dispose
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.ui.library.anime.AnimeLibraryScreenModel
@@ -81,18 +82,20 @@ fun SharedAnimeLibrary(
         AnimeWork(animeId, extensions, library, covers, playback, onBack = { openAnimeId = null }, onExplore = onExplore)
         return
     }
-    AnimeLibraryScreen(
-        screenModel = screenModel,
-        settingsScreenModel = settingsScreenModel,
-        navigation = AnimeLibraryNavigation(
-            openAnime = { openAnimeId = it },
-            // The episode's video is resolved on the work sheet, which has the source at hand.
-            playEpisode = { openAnimeId = it.animeId },
-            globalSearch = { onExplore() },
-            editCategories = onEditCategories,
-            refresh = updater::start,
-        ),
-    )
+    TachiyomiTheme {
+        AnimeLibraryScreen(
+            screenModel = screenModel,
+            settingsScreenModel = settingsScreenModel,
+            navigation = AnimeLibraryNavigation(
+                openAnime = { openAnimeId = it },
+                // The episode's video is resolved on the work sheet, which has the source at hand.
+                playEpisode = { openAnimeId = it.animeId },
+                globalSearch = { onExplore() },
+                editCategories = onEditCategories,
+                refresh = updater::start,
+            ),
+        )
+    }
 }
 
 /** The mobile manga library screen. No manga sources run on the PC yet, so it lists what a backup brings. */
@@ -106,17 +109,19 @@ fun SharedMangaLibrary(onExplore: () -> Unit, onEditCategories: () -> Unit) {
             settingsScreenModel.dispose()
         }
     }
-    MangaLibraryScreen(
-        screenModel = screenModel,
-        settingsScreenModel = settingsScreenModel,
-        navigation = MangaLibraryNavigation(
-            openManga = {},
-            readChapter = {},
-            globalSearch = { onExplore() },
-            editCategories = onEditCategories,
-            refresh = { false },
-        ),
-    )
+    TachiyomiTheme {
+        MangaLibraryScreen(
+            screenModel = screenModel,
+            settingsScreenModel = settingsScreenModel,
+            navigation = MangaLibraryNavigation(
+                openManga = {},
+                readChapter = {},
+                globalSearch = { onExplore() },
+                editCategories = onEditCategories,
+                refresh = { false },
+            ),
+        )
+    }
 }
 
 @Composable
