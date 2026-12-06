@@ -40,6 +40,7 @@ import eu.kanade.tachiyomi.data.social.matrix.SocialSessionState
 import shiro.desktop.shared.AnimeLibraryUpdater
 import shiro.desktop.shared.SharedAnimeLibrary
 import shiro.desktop.shared.SharedMangaLibrary
+import shiro.desktop.shared.SharedMore
 import shiro.desktop.anime.AnimeScreen
 import shiro.desktop.anime.CategoriesView
 import shiro.desktop.anime.PlaybackNotice
@@ -108,7 +109,10 @@ fun ShiroApp(
                         )
                         Place.Explore -> AnimeScreen(extensions, library, covers, playback)
                         Place.More -> when (moreEntry) {
-                            null -> MoreView(onEntry = { moreEntry = it })
+                            null -> SharedMore(
+                                onCategories = { moreEntry = MoreEntry.Categories },
+                                onSettings = { moreEntry = MoreEntry.Settings },
+                            )
                             MoreEntry.Categories -> CategoriesView(library, onBack = { moreEntry = null })
                             MoreEntry.Settings -> Column(Modifier.fillMaxSize()) {
                                 BackRow { moreEntry = null }

@@ -1,4 +1,4 @@
-﻿package eu.kanade.presentation.more
+package eu.kanade.presentation.more
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Column
@@ -9,9 +9,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
+import eu.kanade.presentation.util.aniLogoPainter
 import androidx.compose.ui.unit.dp
-import eu.kanade.tachiyomi.R
 
 @Composable
 fun LogoHeader() {
@@ -20,7 +19,7 @@ fun LogoHeader() {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Image(
-            painter = painterResource(R.drawable.ic_ani),
+            painter = aniLogoPainter(),
             contentDescription = null,
             modifier = Modifier
                 .padding(vertical = 56.dp)

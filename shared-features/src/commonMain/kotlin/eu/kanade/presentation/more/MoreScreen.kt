@@ -1,0 +1,209 @@
+package eu.kanade.presentation.more
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.automirrored.outlined.Label
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.GetApp
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.QueryStats
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.VideoSettings
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
+import eu.kanade.domain.ui.model.NavStyle
+import eu.kanade.presentation.more.settings.widget.SwitchPreferenceWidget
+import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
+import eu.kanade.presentation.util.incognitoIcon
+import eu.kanade.presentation.util.updatesOutlineIcon
+import eu.kanade.tachiyomi.core.common.Constants
+import eu.kanade.tachiyomi.ui.more.DownloadQueueState
+import tachiyomi.i18n.MR
+import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.presentation.core.components.ScrollbarLazyColumn
+import tachiyomi.presentation.core.components.material.Scaffold
+import tachiyomi.presentation.core.i18n.pluralStringResource
+import tachiyomi.presentation.core.i18n.stringResource
+
+/**
+ * The More tab, shared by both apps. An entry whose callback is null is not shown: the desktop
+ * leaves out what it does not have yet (downloads, updates, stats, player settings).
+ */
+@Composable
+fun MoreScreen(
+    downloadQueueStateProvider: () -> DownloadQueueState,
+    downloadedOnly: Boolean,
+    onDownloadedOnlyChange: ((Boolean) -> Unit)?,
+    incognitoMode: Boolean,
+    onIncognitoModeChange: ((Boolean) -> Unit)?,
+    navStyle: NavStyle,
+    /** Title of the tab moved into More by the navigation style. */
+    altTitle: String,
+    onClickAlt: (() -> Unit)?,
+    onClickDownloadQueue: (() -> Unit)?,
+    onClickUpdates: (() -> Unit)?,
+    onClickCategories: () -> Unit,
+    onClickStats: (() -> Unit)?,
+    onClickDataAndStorage: (() -> Unit)?,
+    onClickPlayerSettings: (() -> Unit)?,
+    onClickSettings: () -> Unit,
+    onClickAbout: (() -> Unit)?,
+) {
+    val uriHandler = LocalUriHandler.current
+
+    Scaffold { contentPadding ->
+        ScrollbarLazyColumn(
+            modifier = Modifier.padding(contentPadding),
+        ) {
+            item {
+                LogoHeader()
+            }
+            if (onDownloadedOnlyChange != null) {
+                item {
+                    SwitchPreferenceWidget(
+                        title = stringResource(MR.strings.label_downloaded_only),
+                        subtitle = stringResource(MR.strings.downloaded_only_summary),
+                        icon = Icons.Outlined.CloudOff,
+                        checked = downloadedOnly,
+                        onCheckedChanged = onDownloadedOnlyChange,
+                    )
+                }
+            }
+            if (onIncognitoModeChange != null) {
+                item {
+                    SwitchPreferenceWidget(
+                        title = stringResource(MR.strings.pref_incognito_mode),
+                        subtitle = stringResource(AYMR.strings.pref_incognito_mode_summary),
+                        icon = incognitoIcon(),
+                        checked = incognitoMode,
+                        onCheckedChanged = onIncognitoModeChange,
+                    )
+                }
+            }
+
+            if (onDownloadedOnlyChange != null || onIncognitoModeChange != null) {
+                item { HorizontalDivider() }
+            }
+
+            if (onClickAlt != null) {
+                item {
+                    TextPreferenceWidget(
+                        title = altTitle,
+                        icon = navStyle.moreIcon,
+                        onPreferenceClick = onClickAlt,
+                    )
+                }
+            }
+
+            if (onClickDownloadQueue != null) {
+                item {
+                    val downloadQueueState = downloadQueueStateProvider()
+                    TextPreferenceWidget(
+                        title = stringResource(MR.strings.label_download_queue),
+                        subtitle = when (downloadQueueState) {
+                            DownloadQueueState.Stopped -> null
+                            is DownloadQueueState.Paused -> {
+                                val pending = downloadQueueState.pending
+                                if (pending == 0) {
+                                    stringResource(MR.strings.paused)
+                                } else {
+                                    "${stringResource(MR.strings.paused)} • ${
+                                        pluralStringResource(
+                                            MR.plurals.download_queue_summary,
+                                            count = pending,
+                                            pending,
+                                        )
+                                    }"
+                                }
+                            }
+
+                            is DownloadQueueState.Downloading -> {
+                                val pending = downloadQueueState.pending
+                                pluralStringResource(
+                                    MR.plurals.download_queue_summary,
+                                    count = pending,
+                                    pending,
+                                )
+                            }
+                        },
+                        icon = Icons.Outlined.GetApp,
+                        onPreferenceClick = onClickDownloadQueue,
+                    )
+                }
+            }
+            if (onClickUpdates != null) {
+                item {
+                    TextPreferenceWidget(
+                        title = stringResource(MR.strings.label_recent_updates),
+                        icon = updatesOutlineIcon(),
+                        onPreferenceClick = onClickUpdates,
+                    )
+                }
+            }
+            item {
+                TextPreferenceWidget(
+                    title = stringResource(AYMR.strings.general_categories),
+                    icon = Icons.AutoMirrored.Outlined.Label,
+                    onPreferenceClick = onClickCategories,
+                )
+            }
+            if (onClickStats != null) {
+                item {
+                    TextPreferenceWidget(
+                        title = stringResource(MR.strings.label_stats),
+                        icon = Icons.Outlined.QueryStats,
+                        onPreferenceClick = onClickStats,
+                    )
+                }
+            }
+            if (onClickDataAndStorage != null) {
+                item {
+                    TextPreferenceWidget(
+                        title = stringResource(MR.strings.label_data_storage),
+                        icon = Icons.Outlined.Storage,
+                        onPreferenceClick = onClickDataAndStorage,
+                    )
+                }
+            }
+
+            item { HorizontalDivider() }
+
+            item {
+                TextPreferenceWidget(
+                    title = stringResource(MR.strings.label_settings),
+                    icon = Icons.Outlined.Settings,
+                    onPreferenceClick = onClickSettings,
+                )
+            }
+            if (onClickPlayerSettings != null) {
+                item {
+                    TextPreferenceWidget(
+                        title = stringResource(AYMR.strings.label_player_settings),
+                        icon = Icons.Outlined.VideoSettings,
+                        onPreferenceClick = onClickPlayerSettings,
+                    )
+                }
+            }
+            if (onClickAbout != null) {
+                item {
+                    TextPreferenceWidget(
+                        title = stringResource(MR.strings.pref_category_about),
+                        icon = Icons.Outlined.Info,
+                        onPreferenceClick = onClickAbout,
+                    )
+                }
+            }
+            item {
+                TextPreferenceWidget(
+                    title = stringResource(MR.strings.label_help),
+                    icon = Icons.AutoMirrored.Outlined.HelpOutline,
+                    onPreferenceClick = { uriHandler.openUri(Constants.URL_HELP) },
+                )
+            }
+        }
+    }
+}

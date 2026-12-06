@@ -7,9 +7,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.vectorResource
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
 import coil3.compose.AsyncImage
@@ -47,3 +49,12 @@ actual fun coverErrorPainter(): Painter {
         BitmapPainter(drawable.toBitmap().asImageBitmap())
     }
 }
+
+@Composable
+actual fun aniLogoPainter(): Painter = painterResource(R.drawable.ic_ani)
+
+@Composable
+actual fun incognitoIcon(): ImageVector = ImageVector.vectorResource(R.drawable.ic_glasses_24dp)
+
+@Composable
+actual fun updatesOutlineIcon(): ImageVector = ImageVector.vectorResource(R.drawable.ic_updates_outline_24dp)

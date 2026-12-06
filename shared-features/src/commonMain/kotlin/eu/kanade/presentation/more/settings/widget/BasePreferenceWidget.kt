@@ -36,7 +36,7 @@ import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.seconds
 
 @Composable
-internal fun BasePreferenceWidget(
+fun BasePreferenceWidget(
     modifier: Modifier = Modifier,
     title: String? = null,
     subcomponent: @Composable (ColumnScope.() -> Unit)? = null,
@@ -86,7 +86,7 @@ internal fun BasePreferenceWidget(
     }
 }
 
-internal fun Modifier.highlightBackground(highlighted: Boolean): Modifier = composed {
+fun Modifier.highlightBackground(highlighted: Boolean): Modifier = composed {
     var highlightFlag by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         if (highlighted) {
@@ -119,7 +119,7 @@ internal fun Modifier.highlightBackground(highlighted: Boolean): Modifier = comp
     Modifier.background(color = highlight)
 }
 
-internal val TrailingWidgetBuffer = 16.dp
-internal val PrefsHorizontalPadding = 16.dp
-internal val PrefsVerticalPadding = 16.dp
-internal val TitleFontSize = 16.sp
+val TrailingWidgetBuffer = 16.dp
+val PrefsHorizontalPadding = 16.dp
+val PrefsVerticalPadding = 16.dp
+val TitleFontSize = 16.sp

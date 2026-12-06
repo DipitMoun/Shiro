@@ -19,7 +19,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.secondaryItemAlpha
 
 @Composable
-internal fun InfoWidget(text: String) {
+fun InfoWidget(text: String) {
     Column(
         modifier = Modifier
             .padding(

@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -63,14 +64,26 @@ actual fun RemoteImage(
 }
 
 @Composable
-actual fun shiroLogoPainter(): Painter {
+actual fun shiroLogoPainter(): Painter = rememberVectorPainter(drawableVector("ic_launcher_foreground"))
+
+@Composable
+actual fun aniLogoPainter(): Painter = rememberVectorPainter(drawableVector("ic_ani"))
+
+@Composable
+actual fun incognitoIcon(): ImageVector = drawableVector("ic_glasses_24dp")
+
+@Composable
+actual fun updatesOutlineIcon(): ImageVector = drawableVector("ic_updates_outline_24dp")
+
+/** An Android vector drawable copied to the jvm resources (drawable/<name>.xml). */
+@Composable
+private fun drawableVector(name: String): ImageVector {
     val density = LocalDensity.current
-    val vector = remember(density) {
-        val stream = Thread.currentThread().contextClassLoader
-            .getResourceAsStream("drawable/ic_launcher_foreground.xml")!!
+    return remember(name, density) {
+        val stream = Thread.currentThread().contextClassLoader.getResourceAsStream("drawable/$name.xml")
+            ?: error("Missing drawable/$name.xml in shared-features jvm resources")
         stream.use { loadXmlImageVector(InputSource(it), density) }
     }
-    return rememberVectorPainter(vector)
 }
 
 private val CoverPlaceholder = Color(0x1F888888)
