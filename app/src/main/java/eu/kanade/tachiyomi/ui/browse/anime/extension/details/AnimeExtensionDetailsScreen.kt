@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.browse.anime.extension.details
 
+import eu.kanade.presentation.browse.anime.components.AnimeExtensionIcon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -21,10 +22,7 @@ data class AnimeExtensionDetailsScreen(
     override fun Content() {
         val context = LocalContext.current
         val screenModel = rememberScreenModel {
-            AnimeExtensionDetailsScreenModel(
-                pkgName = pkgName,
-                context = context,
-            )
+            AnimeExtensionDetailsScreenModel(pkgName = pkgName)
         }
         val state by screenModel.state.collectAsState()
 
@@ -45,6 +43,19 @@ data class AnimeExtensionDetailsScreen(
             onClickUninstall = screenModel::uninstallExtension,
             onClickSource = screenModel::toggleSource,
             onClickIncognito = screenModel::toggleIncognito,
+            icon = { extension, modifier ->
+                AnimeExtensionIcon(
+                    extension = extension,
+                    modifier = modifier,
+                    density = android.util.DisplayMetrics.DENSITY_XXXHIGH,
+                )
+            },
+            onClickAppInfo = { extension ->
+                android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = android.net.Uri.fromParts("package", extension.pkgName, null)
+                    context.startActivity(this)
+                }
+            },
         )
 
         LaunchedEffect(Unit) {

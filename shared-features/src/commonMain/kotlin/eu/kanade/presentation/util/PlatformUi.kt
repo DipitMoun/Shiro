@@ -51,3 +51,7 @@ expect fun calendarClockIcon(): ImageVector
 /** Caret of the description, turned by [expanded]. */
 @Composable
 expect fun expandCaretPainter(expanded: Boolean): Painter
+
+/** Incognito mode icon (glasses). */
+@Composable
+expect fun glassesIcon(): ImageVector

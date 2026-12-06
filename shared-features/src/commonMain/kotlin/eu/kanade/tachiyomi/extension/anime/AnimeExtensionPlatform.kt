@@ -30,4 +30,7 @@ interface AnimeExtensionPlatform {
     suspend fun findAvailable()
 
     suspend fun trust(extension: AnimeExtension.Untrusted)
+
+    /** Drops the cookies of these sites; returns how many went. */
+    fun clearCookies(urls: List<String>): Int
 }

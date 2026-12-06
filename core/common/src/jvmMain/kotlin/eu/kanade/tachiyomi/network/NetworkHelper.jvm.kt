@@ -33,6 +33,9 @@ class MemoryCookieJar : CookieJar {
         val list = store.getOrPut(url.host) { java.util.Collections.synchronizedList(mutableListOf()) }
         cookies.forEach { c -> list.removeAll { it.name == c.name && it.path == c.path }; list.add(c) }
     }
+    /** Drops the cookies kept for the host of [url]; returns how many went. */
+    fun remove(url: okhttp3.HttpUrl): Int = store.remove(url.host)?.size ?: 0
+
     override fun loadForRequest(url: okhttp3.HttpUrl): List<okhttp3.Cookie> {
         val now = System.currentTimeMillis()
         return store.values.flatMap { it.toList() }.filter { it.expiresAt > now && it.matches(url) }

@@ -84,5 +84,6 @@ class AnimeExtensionsScreenModelTest {
         override fun uninstall(extension: AnimeExtension) = Unit
         override suspend fun findAvailable() { searched = true }
         override suspend fun trust(extension: AnimeExtension.Untrusted) = Unit
+        override fun clearCookies(urls: List<String>) = 0
     }
 }

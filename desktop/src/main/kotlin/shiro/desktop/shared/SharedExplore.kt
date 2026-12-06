@@ -65,6 +65,7 @@ fun SharedExplore(
     }
     val listState = rememberLazyListState()
     var showStores by remember { mutableStateOf(false) }
+    var detailsPkg by remember { mutableStateOf<String?>(null) }
 
     // The phone's extensions section, under the discovery page as on the phone.
     val extensionsModel = remember { AnimeExtensionsScreenModel() }
@@ -87,8 +88,8 @@ fun SharedExplore(
             onUninstallExtension = extensionsModel::uninstallExtension,
             onUpdateExtension = extensionsModel::updateExtension,
             onTrustExtension = extensionsModel::trustExtension,
-            // The extension details, source browsing and repositories are still the PC screen.
-            onOpenExtension = { onSources() },
+            // Source browsing is still the PC screen.
+            onOpenExtension = { detailsPkg = it.pkgName },
             onClickUpdateAll = extensionsModel::updateAllExtensions,
             onBrowseExtension = { onSources() },
             onOpenFilter = null,
@@ -100,6 +101,16 @@ fun SharedExplore(
     val animeId = openAnimeId
     if (animeId != null) {
         AnimeWork(animeId, library, playback, onBack = { openAnimeId = null })
+        return
+    }
+    detailsPkg?.let { pkg ->
+        TachiyomiTheme {
+            SharedExtensionDetails(
+                pkgName = pkg,
+                icon = { extension, modifier -> ExtensionIcon(extension, extensionsState, covers, modifier) },
+                onBack = { detailsPkg = null },
+            )
+        }
         return
     }
     if (showStores) {

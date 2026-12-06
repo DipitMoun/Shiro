@@ -107,3 +107,6 @@ actual fun calendarClockIcon(): ImageVector = ImageVector.vectorResource(R.drawa
 @Composable
 actual fun expandCaretPainter(expanded: Boolean): Painter =
     rememberAnimatedVectorPainter(AnimatedImageVector.animatedVectorResource(R.drawable.anim_caret_down), !expanded)
+
+@Composable
+actual fun glassesIcon(): ImageVector = ImageVector.vectorResource(R.drawable.ic_glasses_24dp)

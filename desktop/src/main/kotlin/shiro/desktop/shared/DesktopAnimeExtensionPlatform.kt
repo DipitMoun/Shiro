@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import eu.kanade.tachiyomi.network.MemoryCookieJar
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import shiro.extensions.AvailableExtension
 import shiro.extensions.ExtensionHost
 import shiro.extensions.InstalledExtension
@@ -67,6 +69,11 @@ class DesktopAnimeExtensionPlatform(private val host: ExtensionHost) : AnimeExte
     }
 
     override suspend fun trust(extension: AnimeExtension.Untrusted) = Unit
+
+    override fun clearCookies(urls: List<String>): Int {
+        val jar = host.network.cookieJar as? MemoryCookieJar ?: return 0
+        return urls.sumOf { url -> runCatching { jar.remove(url.toHttpUrl()) }.getOrDefault(0) }
+    }
 
     private fun InstalledExtension.toInstalled(newest: AvailableExtension?) = AnimeExtension.Installed(
         name = name,

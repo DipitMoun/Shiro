@@ -1,9 +1,5 @@
 package eu.kanade.presentation.browse.anime
 
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
-import android.util.DisplayMetrics
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -34,27 +30,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.text.AnnotatedString
+import eu.kanade.presentation.util.glassesIcon
+import eu.kanade.tachiyomi.extension.SourceLanguages
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.kanade.domain.extension.anime.interactor.AnimeExtensionSourceItem
-import eu.kanade.presentation.browse.anime.components.AnimeExtensionIcon
 import eu.kanade.presentation.browse.manga.NsfwWarningDialog
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.WarningBanner
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.presentation.more.settings.widget.TrailingWidgetBuffer
-import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.animesource.ConfigurableAnimeSource
 import eu.kanade.tachiyomi.extension.anime.model.AnimeExtension
 import eu.kanade.tachiyomi.ui.browse.anime.extension.details.AnimeExtensionDetailsScreenModel
-import eu.kanade.tachiyomi.util.system.LocaleHelper
-import eu.kanade.tachiyomi.util.system.copyToClipboard
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.i18n.MR
@@ -68,13 +62,17 @@ import tachiyomi.presentation.core.screens.EmptyScreen
 fun AnimeExtensionDetailsScreen(
     navigateUp: () -> Unit,
     state: AnimeExtensionDetailsScreenModel.State,
-    onClickSourcePreferences: (sourceId: Long) -> Unit,
+    onClickSourcePreferences: ((sourceId: Long) -> Unit)?,
     onClickEnableAll: () -> Unit,
     onClickDisableAll: () -> Unit,
     onClickClearCookies: () -> Unit,
     onClickUninstall: () -> Unit,
     onClickSource: (sourceId: Long) -> Unit,
     onClickIncognito: (Boolean) -> Unit,
+    /** The extension icon, drawn by the platform. */
+    icon: @Composable (AnimeExtension, Modifier) -> Unit,
+    /** Opens the system page of the installed package (Android shared extensions only). */
+    onClickAppInfo: ((AnimeExtension.Installed) -> Unit)? = null,
 ) {
     val uriHandler = LocalUriHandler.current
     val url = remember(state.extension) {
@@ -148,6 +146,8 @@ fun AnimeExtensionDetailsScreen(
             onClickUninstall = onClickUninstall,
             onClickSource = onClickSource,
             onClickIncognito = onClickIncognito,
+            icon = icon,
+            onClickAppInfo = onClickAppInfo,
         )
     }
 }
@@ -158,12 +158,13 @@ private fun AnimeExtensionDetails(
     extension: AnimeExtension.Installed,
     sources: ImmutableList<AnimeExtensionSourceItem>,
     incognitoMode: Boolean,
-    onClickSourcePreferences: (sourceId: Long) -> Unit,
+    onClickSourcePreferences: ((sourceId: Long) -> Unit)?,
     onClickUninstall: () -> Unit,
     onClickSource: (sourceId: Long) -> Unit,
     onClickIncognito: (Boolean) -> Unit,
+    icon: @Composable (AnimeExtension, Modifier) -> Unit,
+    onClickAppInfo: ((AnimeExtension.Installed) -> Unit)?,
 ) {
-    val context = LocalContext.current
     var showNsfwWarning by remember { mutableStateOf(false) }
 
     ScrollbarLazyColumn(
@@ -180,13 +181,8 @@ private fun AnimeExtensionDetails(
                 extension = extension,
                 extIncognitoMode = incognitoMode,
                 onClickUninstall = onClickUninstall,
-                onClickAppInfo = {
-                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                        data = Uri.fromParts("package", extension.pkgName, null)
-                        context.startActivity(this)
-                    }
-                    Unit
-                }.takeIf { extension.isShared },
+                onClickAppInfo = onClickAppInfo?.let { open -> { open(extension) } }?.takeIf { extension.isShared },
+                icon = icon,
                 onClickAgeRating = {
                     showNsfwWarning = true
                 },
@@ -223,8 +219,9 @@ private fun DetailsHeader(
     onClickUninstall: () -> Unit,
     onClickAppInfo: (() -> Unit)?,
     onExtIncognitoChange: (Boolean) -> Unit,
+    icon: @Composable (AnimeExtension, Modifier) -> Unit,
 ) {
-    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
 
     Column {
         Column(
@@ -260,16 +257,11 @@ private fun DetailsHeader(
                             }
                         }
                     }
-                    context.copyToClipboard("Extension Debug information", extDebugInfo)
+                    clipboard.setText(AnnotatedString(extDebugInfo))
                 },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            AnimeExtensionIcon(
-                modifier = Modifier
-                    .size(112.dp),
-                extension = extension,
-                density = DisplayMetrics.DENSITY_XXXHIGH,
-            )
+            icon(extension, Modifier.size(112.dp))
 
             Text(
                 text = extension.name,
@@ -307,7 +299,7 @@ private fun DetailsHeader(
 
             InfoText(
                 modifier = Modifier.weight(if (extension.isNsfw) 1.5f else 1f),
-                primaryText = LocaleHelper.getSourceDisplayName(extension.lang, context),
+                primaryText = SourceLanguages.label(extension.lang.orEmpty()),
                 secondaryText = stringResource(MR.strings.ext_info_language),
             )
 
@@ -357,7 +349,7 @@ private fun DetailsHeader(
             modifier = Modifier.padding(horizontal = MaterialTheme.padding.small),
             title = stringResource(MR.strings.pref_incognito_mode),
             subtitle = stringResource(MR.strings.pref_incognito_mode_extension_summary),
-            icon = ImageVector.vectorResource(R.drawable.ic_glasses_24dp),
+            icon = glassesIcon(),
             widget = {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -419,24 +411,23 @@ private fun InfoDivider() {
 @Composable
 private fun SourceSwitchPreference(
     source: AnimeExtensionSourceItem,
-    onClickSourcePreferences: (sourceId: Long) -> Unit,
+    onClickSourcePreferences: ((sourceId: Long) -> Unit)?,
     onClickSource: (sourceId: Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
 
     TextPreferenceWidget(
         modifier = modifier,
         title = if (source.labelAsName) {
             source.source.toString()
         } else {
-            LocaleHelper.getSourceDisplayName(source.source.lang, context)
+            SourceLanguages.label(source.source.lang)
         },
         widget = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (source.source is ConfigurableAnimeSource) {
+                if (source.source is ConfigurableAnimeSource && onClickSourcePreferences != null) {
                     IconButton(onClick = { onClickSourcePreferences(source.source.id) }) {
                         Icon(
                             imageVector = Icons.Outlined.Settings,

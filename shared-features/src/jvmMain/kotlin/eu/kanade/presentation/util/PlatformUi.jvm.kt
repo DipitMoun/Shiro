@@ -54,3 +54,6 @@ actual fun calendarClockIcon(): ImageVector = drawableVector("ic_calendar_clock_
 @Composable
 actual fun expandCaretPainter(expanded: Boolean): Painter =
     rememberVectorPainter(if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown)
+
+@Composable
+actual fun glassesIcon(): ImageVector = drawableVector("ic_glasses_24dp")

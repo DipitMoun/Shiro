@@ -106,6 +106,9 @@ object SharedScreensModule {
         Injekt.addSingleton<PreferenceStore>(FilePreferenceStore(File(dataDir, "settings/preferences.properties")))
         Injekt.addSingletonFactory { LibraryPreferences(Injekt.get()) }
         Injekt.addSingletonFactory { SourcePreferences(Injekt.get()) }
+        Injekt.addSingletonFactory { eu.kanade.domain.extension.anime.interactor.GetAnimeExtensionSources(Injekt.get()) }
+        Injekt.addSingletonFactory { eu.kanade.domain.source.anime.interactor.ToggleAnimeSource(Injekt.get()) }
+        Injekt.addSingletonFactory { eu.kanade.domain.source.anime.interactor.ToggleAnimeIncognito(Injekt.get()) }
         Injekt.addSingletonFactory { UiPreferences(Injekt.get()) }
 
         // Anime

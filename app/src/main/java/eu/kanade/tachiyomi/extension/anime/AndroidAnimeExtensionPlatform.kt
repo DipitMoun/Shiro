@@ -4,7 +4,9 @@ import eu.kanade.domain.base.BasePreferences
 import eu.kanade.tachiyomi.extension.InstallStep
 import eu.kanade.tachiyomi.extension.anime.model.AnimeExtension
 import kotlinx.coroutines.flow.Flow
+import eu.kanade.tachiyomi.network.NetworkHelper
 import kotlinx.coroutines.flow.map
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
@@ -12,6 +14,7 @@ import uy.kohesive.injekt.api.get
 class AndroidAnimeExtensionPlatform(
     private val manager: AnimeExtensionManager = Injekt.get(),
     private val basePreferences: BasePreferences = Injekt.get(),
+    private val network: NetworkHelper = Injekt.get(),
 ) : AnimeExtensionPlatform {
 
     override val installed: Flow<List<AnimeExtension.Installed>> get() = manager.installedExtensionsFlow
@@ -32,4 +35,8 @@ class AndroidAnimeExtensionPlatform(
     override suspend fun findAvailable() = manager.findAvailableExtensions()
 
     override suspend fun trust(extension: AnimeExtension.Untrusted) = manager.trust(extension)
+
+    override fun clearCookies(urls: List<String>): Int = urls.sumOf {
+        runCatching { network.cookieJar.remove(it.toHttpUrl()) }.getOrDefault(0)
+    }
 }
