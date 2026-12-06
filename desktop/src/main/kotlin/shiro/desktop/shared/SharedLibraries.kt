@@ -36,7 +36,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
-import shiro.desktop.anime.AnimeSheet
 import shiro.desktop.anime.Covers
 import shiro.desktop.anime.Playback
 import shiro.extensions.ExtensionHost

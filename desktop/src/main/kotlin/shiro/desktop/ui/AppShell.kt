@@ -48,7 +48,6 @@ import shiro.desktop.shared.SharedAnimeLibrary
 import shiro.desktop.shared.SharedMangaLibrary
 import shiro.desktop.shared.SharedExplore
 import shiro.desktop.shared.SharedMore
-import shiro.desktop.anime.AnimeScreen
 import shiro.desktop.anime.CategoriesView
 import shiro.desktop.anime.PlaybackNotice
 import shiro.desktop.anime.PlayerView
@@ -95,14 +94,13 @@ fun ShiroApp(
     val restoring by social.restoring.collectAsState()
     val invites by social.invites.invites.collectAsState()
     var moreEntry by remember { mutableStateOf<MoreEntry?>(null) }
-    var exploreSources by remember { mutableStateOf(false) }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
       Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             if (update is UpdateResult.Available) UpdateBanner(update, openBrowser)
             Row(Modifier.fillMaxSize()) {
                 val signedIn = state as? SocialSessionState.Authenticated
-                Rail(place, { if (it == Place.More) moreEntry = null; if (it == Place.Explore) exploreSources = false; onPlace(it) }, friendBadge = if (signedIn != null) invites.size else 0)
+                Rail(place, { if (it == Place.More) moreEntry = null; onPlace(it) }, friendBadge = if (signedIn != null) invites.size else 0)
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     when (place) {
                         Place.AnimeLibrary -> SharedAnimeLibrary(
@@ -114,18 +112,10 @@ fun ShiroApp(
                             onExplore = { onPlace(Place.Explore) },
                             onEditCategories = { moreEntry = MoreEntry.Categories; onPlace(Place.More) },
                         )
-                        Place.Explore -> if (exploreSources) {
-                            Column(Modifier.fillMaxSize()) {
-                                BackRow { exploreSources = false }
-                                Box(Modifier.weight(1f)) { AnimeScreen(extensions, library, covers, playback) }
-                            }
-                        } else {
-                            SharedExplore(
+                        Place.Explore -> SharedExplore(
                                 extensions, library, covers, playback,
-                                onSources = { exploreSources = true },
                                 onEditCategories = { moreEntry = MoreEntry.Categories; onPlace(Place.More) },
                             )
-                        }
                         Place.More -> when (moreEntry) {
                             null -> SharedMore(
                                 onCategories = { moreEntry = MoreEntry.Categories },

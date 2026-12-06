@@ -1,5 +1,15 @@
 package shiro.desktop.shared
 
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import shiro.desktop.anime.toText
+import shiro.extensions.LoadResult
+import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.i18n.stringResource
 import eu.kanade.presentation.browse.anime.ExtensionSourcePickerDialog
 import eu.kanade.tachiyomi.ui.browse.anime.source.browse.BrowseAnimeSourceScreenModel
 import tachiyomi.domain.source.anime.interactor.GetRemoteAnime
@@ -53,7 +63,6 @@ fun SharedExplore(
     library: AnimeLibrary,
     covers: Covers,
     playback: Playback,
-    onSources: () -> Unit,
     onEditCategories: () -> Unit,
 ) {
     val screenModel = remember { AnimeDiscoverScreenModel() }
@@ -70,6 +79,9 @@ fun SharedExplore(
     val listState = rememberLazyListState()
     var showStores by remember { mutableStateOf(false) }
     var detailsPkg by remember { mutableStateOf<String?>(null) }
+    val failed by extensions.failed.collectAsState()
+    var removeFailed by remember { mutableStateOf<LoadResult.Error?>(null) }
+    val scope = rememberCoroutineScope()
     var browseSourceId by remember { mutableStateOf<Long?>(null) }
     var pickSourceOf by remember { mutableStateOf<AnimeExtension.Installed?>(null) }
     // Kept while a work opened from the listing is shown, so coming back keeps the page.
@@ -156,17 +168,34 @@ fun SharedExplore(
                 onOpenWork = screenModel::open,
                 extras = {
                     animeExtensionsSection(extensionsSection)
-                    item(key = "pc-sources") {
+                    // PC only: an extension can be on disk and fail to convert or load.
+                    items(failed, key = { "failed:" + it.pkgName }) { error ->
                         TextPreferenceWidget(
-                            title = "Sources et extensions",
-                            subtitle = "Parcourir une source, installer une extension",
+                            title = error.pkgName.substringAfterLast('.'),
+                            subtitle = "Ne se charge pas : " + error.reason.toText(),
                             icon = Icons.Outlined.Extension,
-                            onPreferenceClick = onSources,
+                            onPreferenceClick = { removeFailed = error },
                         )
                     }
                 },
             )
             AnimeExtensionsSectionDialogs(extensionsSection)
+            removeFailed?.let { error ->
+                AlertDialog(
+                    onDismissRequest = { removeFailed = null },
+                    title = { Text(error.pkgName) },
+                    text = { Text(error.reason.toText()) },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            removeFailed = null
+                            scope.launch { extensions.uninstall(error.pkgName) }
+                        }) { Text(stringResource(MR.strings.ext_remove)) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { removeFailed = null }) { Text(stringResource(MR.strings.action_cancel)) }
+                    },
+                )
+            }
             pickSourceOf?.let { extension ->
                 ExtensionSourcePickerDialog(
                     extension = extension,
