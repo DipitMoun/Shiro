@@ -10,6 +10,8 @@ import eu.kanade.tachiyomi.ui.entries.anime.AnimeScreenModel
 import eu.kanade.tachiyomi.ui.library.anime.AnimeLibraryScreenModel
 import eu.kanade.tachiyomi.ui.library.manga.MangaLibraryScreenModel
 import io.kotest.matchers.shouldBe
+import eu.kanade.presentation.more.settings.screen.browse.AnimeExtensionStoreScreenState
+import eu.kanade.presentation.more.settings.screen.browse.AnimeExtensionStoresScreenModel
 import tachiyomi.core.common.preference.TriState
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -144,6 +146,25 @@ class SharedScreensModuleTest {
                 model.state.first { (it as? AnimeScreenModel.State.Success)?.processedEpisodes?.count() == 1 }
             } as AnimeScreenModel.State.Success
             filtered.processedEpisodes.map { it.episode.name }.toList() shouldBe listOf("Episode 2.0")
+        } finally {
+            model.dispose()
+        }
+    }
+
+    @Test
+    fun `the shared repositories page adds and removes a PC repository`() = runBlocking<Unit> {
+        val model = AnimeExtensionStoresScreenModel()
+        try {
+            model.createRepo("https://example.org/repo/index.min.json")
+            val added = withTimeout(10_000) {
+                model.state.first { (it as? AnimeExtensionStoreScreenState.Success)?.stores?.isNotEmpty() == true }
+            } as AnimeExtensionStoreScreenState.Success
+            added.stores.map { it.indexUrl } shouldBe listOf("https://example.org/repo")
+
+            model.deleteRepo("https://example.org/repo")
+            withTimeout(10_000) {
+                model.state.first { (it as? AnimeExtensionStoreScreenState.Success)?.stores?.isEmpty() == true }
+            }
         } finally {
             model.dispose()
         }

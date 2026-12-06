@@ -64,6 +64,7 @@ fun SharedExplore(
         }
     }
     val listState = rememberLazyListState()
+    var showStores by remember { mutableStateOf(false) }
 
     // The phone's extensions section, under the discovery page as on the phone.
     val extensionsModel = remember { AnimeExtensionsScreenModel() }
@@ -91,7 +92,7 @@ fun SharedExplore(
             onClickUpdateAll = extensionsModel::updateAllExtensions,
             onBrowseExtension = { onSources() },
             onOpenFilter = null,
-            onOpenRepos = onSources,
+            onOpenRepos = { showStores = true },
             icon = { extension, modifier -> ExtensionIcon(extension, extensionsState, covers, modifier) },
         ),
     )
@@ -99,6 +100,10 @@ fun SharedExplore(
     val animeId = openAnimeId
     if (animeId != null) {
         AnimeWork(animeId, library, playback, onBack = { openAnimeId = null })
+        return
+    }
+    if (showStores) {
+        TachiyomiTheme { SharedExtensionStores(onBack = { showStores = false; extensionsModel.findAvailableExtensions() }) }
         return
     }
     TachiyomiTheme {

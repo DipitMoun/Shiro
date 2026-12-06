@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import mihon.domain.extension.anime.model.AnimeExtensionStore
 import shiro.extensions.AvailableExtension
 import shiro.extensions.ExtensionHost
 import shiro.extensions.InstalledExtension
@@ -98,15 +97,5 @@ class DesktopAnimeExtensionPlatform(private val host: ExtensionHost) : AnimeExte
         apkUrl = apkUrl,
         iconUrl = iconUrl,
         store = storeOf(repoUrl),
-    )
-
-    private fun storeOf(repoUrl: String) = AnimeExtensionStore(
-        indexUrl = repoUrl,
-        name = repoUrl.removePrefix("https://").removePrefix("http://").substringBefore('/'),
-        badgeLabel = "",
-        signingKey = "",
-        contact = AnimeExtensionStore.Contact(website = repoUrl, discord = null),
-        isLegacy = true,
-        extensionListUrl = null,
     )
 }

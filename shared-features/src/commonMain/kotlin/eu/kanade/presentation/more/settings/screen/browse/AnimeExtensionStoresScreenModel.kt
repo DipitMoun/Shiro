@@ -1,9 +1,9 @@
 package eu.kanade.presentation.more.settings.screen.browse
 
 import androidx.compose.runtime.Immutable
-import cafe.adriel.voyager.core.model.StateScreenModel
-import cafe.adriel.voyager.core.model.screenModelScope
-import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
+import eu.kanade.shared.model.StateScreenModel
+import eu.kanade.shared.model.screenModelScope
+import eu.kanade.tachiyomi.extension.anime.AnimeExtensionPlatform
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import mihon.domain.extension.anime.interactor.AddAnimeExtensionStore
@@ -20,7 +20,7 @@ class AnimeExtensionStoresScreenModel(
     private val addExtensionStore: AddAnimeExtensionStore = Injekt.get(),
     private val removeExtensionStore: RemoveAnimeExtensionStore = Injekt.get(),
     private val updateExtensionStores: UpdateAnimeExtensionStores = Injekt.get(),
-    private val extensionManager: AnimeExtensionManager = Injekt.get(),
+    private val extensionManager: AnimeExtensionPlatform = Injekt.get(),
 ) : StateScreenModel<AnimeExtensionStoreScreenState>(AnimeExtensionStoreScreenState.Loading) {
 
     private inline fun updateSuccessState(
@@ -68,7 +68,7 @@ class AnimeExtensionStoresScreenModel(
             }
             addExtensionStore(baseUrl)
                 .onSuccess {
-                    extensionManager.findAvailableExtensions()
+                    extensionManager.findAvailable()
                     dismissDialog()
                 }
                 .onFailure { throwable ->
@@ -110,7 +110,7 @@ class AnimeExtensionStoresScreenModel(
     fun deleteRepo(baseUrl: String) {
         screenModelScope.launchIO {
             removeExtensionStore(baseUrl)
-            extensionManager.findAvailableExtensions()
+            extensionManager.findAvailable()
         }
     }
 

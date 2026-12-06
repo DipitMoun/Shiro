@@ -116,6 +116,11 @@ object SharedScreensModule {
         Injekt.addSingleton<AnimeHistoryRepository>(AnimeHistoryRepositoryImpl(anime.handler))
         Injekt.addSingleton<AnimeSourceManager>(DesktopAnimeSourceManager(extensions))
         Injekt.addSingleton<eu.kanade.tachiyomi.extension.anime.AnimeExtensionPlatform>(DesktopAnimeExtensionPlatform(extensions))
+        Injekt.addSingleton<mihon.domain.extension.anime.repository.AnimeExtensionStoreRepository>(DesktopAnimeExtensionStores(extensions))
+        Injekt.addSingletonFactory { mihon.domain.extension.anime.interactor.GetAnimeExtensionStores(Injekt.get()) }
+        Injekt.addSingletonFactory { mihon.domain.extension.anime.interactor.AddAnimeExtensionStore(Injekt.get()) }
+        Injekt.addSingletonFactory { mihon.domain.extension.anime.interactor.RemoveAnimeExtensionStore(Injekt.get()) }
+        Injekt.addSingletonFactory { mihon.domain.extension.anime.interactor.UpdateAnimeExtensionStores(Injekt.get()) }
         Injekt.addSingletonFactory { GetAnime(Injekt.get()) }
         Injekt.addSingletonFactory { GetLibraryAnime(Injekt.get()) }
         Injekt.addSingletonFactory { GetVisibleAnimeCategories(Injekt.get()) }
