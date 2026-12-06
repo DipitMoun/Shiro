@@ -1,5 +1,22 @@
 package shiro.desktop.shared
 
+import shiro.library.AnimeLibrary
+import eu.kanade.tachiyomi.ui.entries.anime.AnimeEntryPlatform
+import eu.kanade.domain.entries.anime.interactor.SetAnimeViewerFlags
+import tachiyomi.domain.category.anime.interactor.GetAnimeCategories
+import tachiyomi.domain.items.episode.interactor.UpdateEpisode
+import tachiyomi.domain.entries.anime.interactor.GetRelatedAnime
+import tachiyomi.domain.items.season.interactor.SetAnimeDefaultSeasonFlags
+import tachiyomi.domain.entries.anime.interactor.SetAnimeSeasonFlags
+import tachiyomi.domain.items.episode.interactor.SetAnimeDefaultEpisodeFlags
+import tachiyomi.domain.entries.anime.interactor.SetAnimeEpisodeFlags
+import tachiyomi.domain.entries.anime.interactor.GetAnimeFavorites
+import tachiyomi.domain.entries.anime.interactor.GetDuplicateLibraryAnime
+import tachiyomi.domain.entries.anime.interactor.GetAnimeWithEpisodesAndSeasons
+import tachiyomi.data.entries.anime.AnimeRelationRepositoryImpl
+import tachiyomi.domain.entries.anime.repository.AnimeRelationRepository
+import eu.kanade.tachiyomi.ui.player.settings.GesturePreferences
+import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import androidx.compose.ui.graphics.ImageBitmap
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.ui.UiPreferences
@@ -108,6 +125,23 @@ object SharedScreensModule {
         Injekt.addSingletonFactory { SetAnimeDisplayMode(Injekt.get()) }
         Injekt.addSingletonFactory { SetSortModeForAnimeCategory(Injekt.get(), Injekt.get()) }
         Injekt.addSingleton<AnimeLibraryPlatform>(DesktopAnimeLibraryPlatform(Injekt.get(), Injekt.get()))
+
+        // Work page
+        Injekt.addSingletonFactory { PlayerPreferences(Injekt.get()) }
+        Injekt.addSingletonFactory { GesturePreferences(Injekt.get()) }
+        Injekt.addSingleton<AnimeRelationRepository>(AnimeRelationRepositoryImpl(anime.handler))
+        Injekt.addSingletonFactory { GetAnimeWithEpisodesAndSeasons(Injekt.get(), Injekt.get()) }
+        Injekt.addSingletonFactory { GetDuplicateLibraryAnime(Injekt.get()) }
+        Injekt.addSingletonFactory { GetAnimeFavorites(Injekt.get()) }
+        Injekt.addSingletonFactory { SetAnimeEpisodeFlags(Injekt.get()) }
+        Injekt.addSingletonFactory { SetAnimeDefaultEpisodeFlags(Injekt.get(), Injekt.get(), Injekt.get()) }
+        Injekt.addSingletonFactory { SetAnimeSeasonFlags(Injekt.get()) }
+        Injekt.addSingletonFactory { SetAnimeDefaultSeasonFlags(Injekt.get(), Injekt.get(), Injekt.get()) }
+        Injekt.addSingletonFactory { GetRelatedAnime(Injekt.get()) }
+        Injekt.addSingletonFactory { UpdateEpisode(Injekt.get()) }
+        Injekt.addSingletonFactory { GetAnimeCategories(Injekt.get()) }
+        Injekt.addSingletonFactory { SetAnimeViewerFlags(Injekt.get()) }
+        Injekt.addSingleton<AnimeEntryPlatform>(DesktopAnimeEntryPlatform(Injekt.get(), Injekt.get(), AnimeLibrary.on(anime.driver)))
 
         // Manga
         Injekt.addSingleton<MangaRepository>(MangaRepositoryImpl(manga.handler))

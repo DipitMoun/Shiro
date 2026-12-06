@@ -121,3 +121,6 @@ actual fun telegramBannerPainter(): Painter = remember {
 
 @Composable
 actual fun donePreviousIcon(): ImageVector = drawableVector("ic_done_prev_24dp")
+
+@Composable
+actual fun downloadItemIcon(): ImageVector = drawableVector("ic_download_item_24dp")

@@ -117,7 +117,7 @@ class AnimeScreen(
         val scope = rememberCoroutineScope()
         val lifecycleOwner = LocalLifecycleOwner.current
         val screenModel =
-            rememberScreenModel { AnimeScreenModel(context, lifecycleOwner.lifecycle, animeId, fromSource) }
+            rememberScreenModel { AnimeScreenModel(animeId, fromSource, LifecycleGate(lifecycleOwner.lifecycle)) }
 
         val state by screenModel.state.collectAsStateWithLifecycle()
 

@@ -64,3 +64,6 @@ actual fun telegramBannerPainter(): Painter = painterResource(R.drawable.telegra
 
 @Composable
 actual fun donePreviousIcon(): ImageVector = ImageVector.vectorResource(R.drawable.ic_done_prev_24dp)
+
+@Composable
+actual fun downloadItemIcon(): ImageVector = ImageVector.vectorResource(R.drawable.ic_download_item_24dp)

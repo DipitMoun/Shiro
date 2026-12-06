@@ -6,6 +6,7 @@ import eu.kanade.tachiyomi.data.multisource.MultiSourceWorkOpener
 import eu.kanade.tachiyomi.data.multisource.MultiSourceWorkStore
 import eu.kanade.tachiyomi.ui.browse.anime.source.discover.AnimeDiscoverScreenModel
 import eu.kanade.tachiyomi.ui.browse.catalog.CatalogWork
+import eu.kanade.tachiyomi.ui.entries.anime.AnimeScreenModel
 import eu.kanade.tachiyomi.ui.library.anime.AnimeLibraryScreenModel
 import eu.kanade.tachiyomi.ui.library.manga.MangaLibraryScreenModel
 import io.kotest.matchers.shouldBe
@@ -25,6 +26,8 @@ import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.domain.entries.anime.model.AnimeUpdate
 import tachiyomi.domain.entries.anime.repository.AnimeRepository
 import tachiyomi.domain.entries.manga.model.Manga
+import tachiyomi.domain.items.episode.model.Episode
+import tachiyomi.domain.items.episode.repository.EpisodeRepository
 import tachiyomi.domain.entries.manga.model.MangaUpdate
 import tachiyomi.domain.entries.manga.repository.MangaRepository
 import tachiyomi.domain.source.anime.service.AnimeSourceManager
@@ -89,6 +92,29 @@ class SharedScreensModuleTest {
             val animeId = withTimeout(10_000) { model.state.first { it.openAnimeId != null } }.openAnimeId!!
             val anime = Injekt.get<AnimeRepository>().getAnimeById(animeId)
             Injekt.get<AnimeSourceManager>().get(anime.source) shouldBe MultiSourceAnimeSource
+        } finally {
+            model.dispose()
+        }
+    }
+
+    @Test
+    fun `the shared work page model loads a work and its episodes from the PC database`() = runBlocking<Unit> {
+        val animeId = Injekt.get<AnimeRepository>().insertAnime(
+            Anime.create().copy(source = 7L, url = "/mushishi", title = "Mushishi", initialized = true),
+        )!!
+        Injekt.get<EpisodeRepository>().addAllEpisodes(
+            listOf(1.0, 2.0).map { n ->
+                Episode.create().copy(animeId = animeId, url = "/mushishi/$n", name = "Episode $n", episodeNumber = n)
+            },
+        )
+
+        val model = AnimeScreenModel(animeId, isFromSource = false)
+        try {
+            val loaded = withTimeout(10_000) {
+                model.state.first { it is AnimeScreenModel.State.Success && it.episodes.size == 2 }
+            } as AnimeScreenModel.State.Success
+            loaded.anime.title shouldBe "Mushishi"
+            loaded.processedEpisodes.map { it.episode.name }.toSet() shouldBe setOf("Episode 1.0", "Episode 2.0")
         } finally {
             model.dispose()
         }

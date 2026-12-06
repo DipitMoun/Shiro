@@ -353,6 +353,9 @@ class AppModule(val app: Application) : InjektModule {
                 ),
             )
         }
+        addSingletonFactory<eu.kanade.tachiyomi.ui.entries.anime.AnimeEntryPlatform> {
+            eu.kanade.tachiyomi.ui.entries.anime.AndroidAnimeEntryPlatform()
+        }
         addSingletonFactory<eu.kanade.tachiyomi.data.multisource.MultiSourceMedia> {
             eu.kanade.tachiyomi.data.multisource.AndroidMultiSourceMedia()
         }

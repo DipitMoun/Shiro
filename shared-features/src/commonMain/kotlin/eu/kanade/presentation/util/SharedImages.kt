@@ -47,3 +47,7 @@ expect fun telegramBannerPainter(): Painter
 /** "Mark previous as seen" icon. */
 @Composable
 expect fun donePreviousIcon(): ImageVector
+
+/** Download icon of an episode row. */
+@Composable
+expect fun downloadItemIcon(): ImageVector
