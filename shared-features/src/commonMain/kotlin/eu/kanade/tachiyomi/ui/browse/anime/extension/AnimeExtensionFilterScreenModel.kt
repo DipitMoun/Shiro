@@ -1,8 +1,8 @@
 package eu.kanade.tachiyomi.ui.browse.anime.extension
 
 import androidx.compose.runtime.Immutable
-import cafe.adriel.voyager.core.model.StateScreenModel
-import cafe.adriel.voyager.core.model.screenModelScope
+import eu.kanade.shared.model.StateScreenModel
+import eu.kanade.shared.model.screenModelScope
 import eu.kanade.domain.extension.anime.interactor.GetAnimeExtensionLanguages
 import eu.kanade.domain.source.interactor.ToggleLanguage
 import eu.kanade.domain.source.service.SourcePreferences
@@ -19,8 +19,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import logcat.LogPriority
-import tachiyomi.core.common.util.system.logcat
+import tachiyomi.core.common.util.system.LogLevel
+import tachiyomi.core.common.util.system.log
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
@@ -41,7 +41,7 @@ class AnimeExtensionFilterScreenModel(
                 preferences.hideNsfwExtensions().changes(),
             ) { a, b, c -> Triple(a, b, c) }
                 .catch { throwable ->
-                    logcat(LogPriority.ERROR, throwable)
+                    log(LogLevel.ERROR, throwable) { "Extension languages" }
                     _events.send(AnimeExtensionFilterEvent.FailedFetchingLanguages)
                 }
                 .collectLatest { (extensionLanguages, enabledLanguages, hideNsfw) ->

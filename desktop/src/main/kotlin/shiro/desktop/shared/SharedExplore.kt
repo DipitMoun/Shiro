@@ -79,6 +79,7 @@ fun SharedExplore(
     val listState = rememberLazyListState()
     var showStores by remember { mutableStateOf(false) }
     var detailsPkg by remember { mutableStateOf<String?>(null) }
+    var showLanguages by remember { mutableStateOf(false) }
     val failed by extensions.failed.collectAsState()
     var removeFailed by remember { mutableStateOf<LoadResult.Error?>(null) }
     val scope = rememberCoroutineScope()
@@ -120,7 +121,7 @@ fun SharedExplore(
                     else -> pickSourceOf = extension
                 }
             },
-            onOpenFilter = null,
+            onOpenFilter = { showLanguages = true },
             onOpenRepos = { showStores = true },
             icon = { extension, modifier -> ExtensionIcon(extension, extensionsState, covers, modifier) },
         ),
@@ -150,6 +151,10 @@ fun SharedExplore(
                 onBack = { detailsPkg = null },
             )
         }
+        return
+    }
+    if (showLanguages) {
+        TachiyomiTheme { SharedExtensionLanguages(onBack = { showLanguages = false }) }
         return
     }
     if (showStores) {

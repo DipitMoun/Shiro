@@ -6,11 +6,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.more.settings.widget.SwitchPreferenceWidget
 import eu.kanade.tachiyomi.ui.browse.anime.extension.AnimeExtensionFilterState
-import eu.kanade.tachiyomi.util.system.LocaleHelper
+import eu.kanade.tachiyomi.extension.SourceLanguages
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
@@ -55,7 +54,6 @@ private fun AnimeExtensionFilterContent(
     onClickLang: (String) -> Unit,
     onToggleHideNsfw: () -> Unit,
 ) {
-    val context = LocalContext.current
     LazyColumn(
         contentPadding = contentPadding,
     ) {
@@ -70,7 +68,7 @@ private fun AnimeExtensionFilterContent(
         items(state.languages) { language ->
             SwitchPreferenceWidget(
                 modifier = Modifier.animateItem(),
-                title = LocaleHelper.getSourceDisplayName(language, context),
+                title = SourceLanguages.label(language),
                 checked = language in state.enabledLanguages,
                 onCheckedChanged = { onClickLang(language) },
             )

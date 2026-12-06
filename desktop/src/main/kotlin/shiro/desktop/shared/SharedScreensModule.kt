@@ -132,6 +132,8 @@ object SharedScreensModule {
         Injekt.addSingleton<eu.kanade.tachiyomi.extension.anime.AnimeExtensionPlatform>(DesktopAnimeExtensionPlatform(extensions))
         Injekt.addSingleton<mihon.domain.extension.anime.repository.AnimeExtensionStoreRepository>(DesktopAnimeExtensionStores(extensions))
         Injekt.addSingletonFactory { mihon.domain.extension.anime.interactor.GetAnimeExtensionStores(Injekt.get()) }
+        Injekt.addSingletonFactory { eu.kanade.domain.extension.anime.interactor.GetAnimeExtensionLanguages(Injekt.get(), Injekt.get()) }
+        Injekt.addSingletonFactory { eu.kanade.domain.source.interactor.ToggleLanguage(Injekt.get()) }
         Injekt.addSingletonFactory { mihon.domain.extension.anime.interactor.AddAnimeExtensionStore(Injekt.get()) }
         Injekt.addSingletonFactory { mihon.domain.extension.anime.interactor.RemoveAnimeExtensionStore(Injekt.get()) }
         Injekt.addSingletonFactory { mihon.domain.extension.anime.interactor.UpdateAnimeExtensionStores(Injekt.get()) }

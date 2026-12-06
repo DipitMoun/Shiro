@@ -1,5 +1,9 @@
 package shiro.desktop.shared
 
+import eu.kanade.domain.extension.anime.interactor.GetAnimeExtensionLanguages
+import eu.kanade.domain.source.interactor.ToggleLanguage
+import eu.kanade.tachiyomi.ui.browse.anime.extension.AnimeExtensionFilterScreenModel
+import eu.kanade.tachiyomi.ui.browse.anime.extension.AnimeExtensionFilterState
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.shared.model.dispose
 import eu.kanade.tachiyomi.extension.InstallStep
@@ -45,6 +49,35 @@ class AnimeExtensionsScreenModelTest {
                 "English" to listOf("NewOne"),
             )
             platform.searched shouldBe true
+        } finally {
+            model.dispose()
+        }
+    }
+
+    @Test
+    fun `the language filter lists the offered languages and switches one off`() = runBlocking<Unit> {
+        val preferences = SourcePreferences(FilePreferenceStore(File(dir, "filter.properties")))
+        preferences.enabledLanguages().set(setOf("fr", "en"))
+        val platform = FakePlatform(
+            installed = emptyList(),
+            available = listOf(available("Un", lang = "fr"), available("Deux", lang = "en"), available("Drei", lang = "de")),
+        )
+        val model = AnimeExtensionFilterScreenModel(
+            preferences = preferences,
+            getExtensionLanguages = GetAnimeExtensionLanguages(preferences, platform),
+            toggleLanguage = ToggleLanguage(preferences),
+        )
+        try {
+            val loaded = withTimeout(10_000) { model.state.first { it is AnimeExtensionFilterState.Success } }
+                as AnimeExtensionFilterState.Success
+            loaded.languages.toSet() shouldBe setOf("fr", "en", "de")
+            loaded.languages.last() shouldBe "de"
+
+            model.toggle("en")
+            val toggled = withTimeout(10_000) {
+                model.state.first { it is AnimeExtensionFilterState.Success && "en" !in it.enabledLanguages }
+            } as AnimeExtensionFilterState.Success
+            toggled.enabledLanguages shouldBe setOf("fr")
         } finally {
             model.dispose()
         }

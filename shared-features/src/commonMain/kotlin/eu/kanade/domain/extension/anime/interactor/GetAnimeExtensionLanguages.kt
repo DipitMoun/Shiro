@@ -1,19 +1,19 @@
 package eu.kanade.domain.extension.anime.interactor
 
 import eu.kanade.domain.source.service.SourcePreferences
-import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
-import eu.kanade.tachiyomi.util.system.LocaleHelper
+import eu.kanade.tachiyomi.extension.SourceLanguages
+import eu.kanade.tachiyomi.extension.anime.AnimeExtensionPlatform
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 
 class GetAnimeExtensionLanguages(
     private val preferences: SourcePreferences,
-    private val extensionManager: AnimeExtensionManager,
+    private val extensions: AnimeExtensionPlatform,
 ) {
     fun subscribe(): Flow<List<String>> {
         return combine(
             preferences.enabledLanguages().changes(),
-            extensionManager.availableExtensionsFlow,
+            extensions.available,
         ) { enabledLanguage, availableExtensions ->
             availableExtensions
                 .flatMap { ext ->
@@ -21,7 +21,7 @@ class GetAnimeExtensionLanguages(
                 }
                 .distinct()
                 .sortedWith(
-                    compareBy<String> { it !in enabledLanguage }.then(LocaleHelper.comparator),
+                    compareBy<String> { it !in enabledLanguage }.then(SourceLanguages.comparator),
                 )
         }
     }
