@@ -37,6 +37,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.kanade.tachiyomi.data.social.matrix.SocialAccount
 import eu.kanade.tachiyomi.data.social.matrix.SocialSessionState
+import eu.kanade.presentation.theme.TachiyomiTheme
+import tachiyomi.presentation.core.components.material.NavigationRail
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.ui.text.style.TextOverflow
 import shiro.desktop.shared.AnimeLibraryUpdater
 import shiro.desktop.shared.SharedAnimeLibrary
 import shiro.desktop.shared.SharedMangaLibrary
@@ -95,7 +101,6 @@ fun ShiroApp(
             Row(Modifier.fillMaxSize()) {
                 val signedIn = state as? SocialSessionState.Authenticated
                 Rail(place, { if (it == Place.More) moreEntry = null; onPlace(it) }, friendBadge = if (signedIn != null) invites.size else 0)
-                Box(Modifier.width(1.dp).fillMaxHeight().background(ShiroPalette.InkLine))
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     when (place) {
                         Place.AnimeLibrary -> SharedAnimeLibrary(
@@ -154,52 +159,39 @@ fun ShiroApp(
     }
 }
 
+/** The mobile navigation rail (HomeScreen on tablets): same component, items and theme colors. */
 @Composable
 private fun Rail(place: Place, onPlace: (Place) -> Unit, friendBadge: Int) {
-    Column(
-        Modifier.width(84.dp).fillMaxHeight().padding(vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Image(ShiroLogo, contentDescription = "Shiro", modifier = Modifier.size(32.dp))
-        Spacer(Modifier.height(24.dp))
-        Place.entries.forEach { entry ->
-            RailItem(entry, selected = entry == place, badge = if (entry == Place.Social) friendBadge else 0) { onPlace(entry) }
-        }
-    }
-}
-
-@Composable
-private fun RailItem(place: Place, selected: Boolean, badge: Int, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().height(64.dp).clickable(onClick = onClick),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // The active place is marked by a thin seal-red bar at the edge.
-        Box(Modifier.width(3.dp).height(28.dp).background(if (selected) ShiroPalette.Seal else ShiroPalette.Ink))
-        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box {
-                Icon(
-                    place.icon,
-                    contentDescription = place.label,
-                    tint = if (selected) ShiroPalette.Paper else ShiroPalette.Mist,
-                    modifier = Modifier.size(22.dp),
+    TachiyomiTheme {
+        NavigationRail {
+            Place.entries.forEach { entry ->
+                val selected = entry == place
+                NavigationRailItem(
+                    selected = selected,
+                    onClick = { if (!selected) onPlace(entry) },
+                    icon = {
+                        BadgedBox(
+                            badge = {
+                                if (entry == Place.Social && friendBadge > 0) {
+                                    Badge { Text(friendBadge.toString()) }
+                                }
+                            },
+                        ) {
+                            Icon(entry.icon, contentDescription = null)
+                        }
+                    },
+                    label = {
+                        Text(
+                            text = entry.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    alwaysShowLabel = true,
                 )
-                if (badge > 0) {
-                    Box(
-                        Modifier.align(Alignment.TopEnd).padding(start = 14.dp).size(8.dp).clip(CircleShape)
-                            .background(ShiroPalette.Seal),
-                    )
-                }
             }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                place.label,
-                fontSize = 11.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (selected) ShiroPalette.Paper else ShiroPalette.Mist,
-            )
         }
-        Spacer(Modifier.width(3.dp))
     }
 }
 
