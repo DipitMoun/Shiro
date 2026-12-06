@@ -1,6 +1,19 @@
 package shiro.desktop.shared
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalUriHandler
+import eu.kanade.presentation.browse.anime.AnimeExtensionsActions
+import eu.kanade.presentation.browse.anime.AnimeExtensionsSectionDialogs
+import eu.kanade.presentation.browse.anime.animeExtensionsSection
+import eu.kanade.presentation.browse.anime.rememberAnimeExtensionsSection
+import eu.kanade.tachiyomi.extension.anime.model.AnimeExtension
+import eu.kanade.tachiyomi.ui.browse.anime.extension.AnimeExtensionsScreenModel
+import shiro.desktop.anime.rememberCover
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -27,8 +40,8 @@ import tachiyomi.presentation.core.components.material.Scaffold
 /**
  * Explorer, as on the phone: the mobile discovery page (catalogue carousel, recommendations).
  * A work opens as a multi-source anime on the PC work sheet. Telegram and local files are not on
- * the PC, so their cards are hidden. The sources and extensions stay on the PC screen behind
- * [onSources] until the mobile extensions section is shared.
+ * the PC, so their cards are hidden. The mobile extensions section follows; the extension
+ * details, the repositories and source browsing are still the PC screen behind [onSources].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,6 +65,37 @@ fun SharedExplore(
     }
     val listState = rememberLazyListState()
 
+    // The phone's extensions section, under the discovery page as on the phone.
+    val extensionsModel = remember { AnimeExtensionsScreenModel() }
+    DisposableEffect(Unit) { onDispose { extensionsModel.dispose() } }
+    val extensionsState by extensionsModel.state.collectAsState()
+    val uriHandler = LocalUriHandler.current
+    val extensionsSection = rememberAnimeExtensionsSection(
+        state = extensionsState,
+        actions = AnimeExtensionsActions(
+            onSearch = extensionsModel::search,
+            onLongClickItem = { extension ->
+                when (extension) {
+                    is AnimeExtension.Available -> extensionsModel.installExtension(extension)
+                    else -> extensionsModel.uninstallExtension(extension)
+                }
+            },
+            onClickItemCancel = extensionsModel::cancelInstallUpdateExtension,
+            onOpenWebView = { extension -> extension.sources.firstOrNull()?.let { uriHandler.openUri(it.baseUrl) } },
+            onInstallExtension = extensionsModel::installExtension,
+            onUninstallExtension = extensionsModel::uninstallExtension,
+            onUpdateExtension = extensionsModel::updateExtension,
+            onTrustExtension = extensionsModel::trustExtension,
+            // The extension details, source browsing and repositories are still the PC screen.
+            onOpenExtension = { onSources() },
+            onClickUpdateAll = extensionsModel::updateAllExtensions,
+            onBrowseExtension = { onSources() },
+            onOpenFilter = null,
+            onOpenRepos = onSources,
+            icon = { extension, modifier -> ExtensionIcon(extension, extensionsState, covers, modifier) },
+        ),
+    )
+
     val animeId = openAnimeId
     if (animeId != null) {
         AnimeWork(animeId, library, playback, onBack = { openAnimeId = null })
@@ -68,6 +112,7 @@ fun SharedExplore(
                 onOpenLocalSource = null,
                 onOpenWork = screenModel::open,
                 extras = {
+                    animeExtensionsSection(extensionsSection)
                     item(key = "pc-sources") {
                         TextPreferenceWidget(
                             title = "Sources et extensions",
@@ -78,6 +123,29 @@ fun SharedExplore(
                     }
                 },
             )
+            AnimeExtensionsSectionDialogs(extensionsSection)
         }
+    }
+}
+
+/** The repository icon of an extension (an installed one takes the icon its repository lists). */
+@Composable
+private fun ExtensionIcon(
+    extension: AnimeExtension,
+    state: AnimeExtensionsScreenModel.State,
+    covers: Covers,
+    modifier: Modifier,
+) {
+    val url = when (extension) {
+        is AnimeExtension.Available -> extension.iconUrl
+        else -> state.items.values.flatten().map { it.extension }.filterIsInstance<AnimeExtension.Available>()
+            .firstOrNull { it.pkgName.substringBeforeLast('-') == extension.pkgName }?.iconUrl
+    }
+    val bitmap by rememberCover(covers, null, url?.takeIf { it.isNotBlank() })
+    val image = bitmap
+    if (image != null) {
+        Image(bitmap = image, contentDescription = null, modifier = modifier.clip(MaterialTheme.shapes.extraSmall))
+    } else {
+        Icon(Icons.Outlined.Extension, contentDescription = null, modifier = modifier)
     }
 }

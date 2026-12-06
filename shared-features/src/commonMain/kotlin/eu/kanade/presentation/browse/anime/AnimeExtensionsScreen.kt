@@ -49,30 +49,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.browse.BaseBrowseItem
-import eu.kanade.presentation.browse.anime.components.AnimeExtensionIcon
 import eu.kanade.presentation.browse.manga.ExtensionHeader
 import eu.kanade.presentation.browse.manga.ExtensionTrustDialog
 import eu.kanade.presentation.components.WarningBanner
 import eu.kanade.presentation.entries.components.DotSeparatorNoSpaceText
-import eu.kanade.presentation.more.settings.screen.browse.AnimeExtensionStoresScreen
-import eu.kanade.presentation.util.animateItemFastScroll
 import tachiyomi.presentation.core.theme.header
-import eu.kanade.presentation.util.rememberRequestPackageInstallsPermissionState
 import eu.kanade.tachiyomi.extension.InstallStep
+import eu.kanade.tachiyomi.extension.SourceLanguages
 import eu.kanade.tachiyomi.extension.anime.model.AnimeExtension
 import eu.kanade.tachiyomi.ui.browse.anime.extension.AnimeExtensionUiModel
 import eu.kanade.tachiyomi.ui.browse.anime.extension.AnimeExtensionsScreenModel
-import eu.kanade.tachiyomi.util.system.LocaleHelper
-import eu.kanade.tachiyomi.util.system.launchRequestPackageInstallsPermission
 import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.FastScrollLazyColumn
@@ -89,210 +81,6 @@ import tachiyomi.presentation.core.util.plus
 import tachiyomi.presentation.core.util.secondaryItemAlpha
 
 @Composable
-fun AnimeExtensionScreen(
-    state: AnimeExtensionsScreenModel.State,
-    contentPadding: PaddingValues,
-    searchQuery: String?,
-    onLongClickItem: (AnimeExtension) -> Unit,
-    onClickItemCancel: (AnimeExtension) -> Unit,
-    onOpenWebView: (AnimeExtension.Available) -> Unit,
-    onInstallExtension: (AnimeExtension.Available) -> Unit,
-    onUninstallExtension: (AnimeExtension) -> Unit,
-    onUpdateExtension: (AnimeExtension.Installed) -> Unit,
-    onTrustExtension: (AnimeExtension.Untrusted) -> Unit,
-    onOpenExtension: (AnimeExtension.Installed) -> Unit,
-    onBrowseExtension: (AnimeExtension.Installed) -> Unit,
-    onClickUpdateAll: () -> Unit,
-    onRefresh: () -> Unit,
-) {
-    val navigator = LocalNavigator.currentOrThrow
-
-    PullRefresh(
-        refreshing = state.isRefreshing,
-        onRefresh = onRefresh,
-        enabled = !state.isLoading,
-    ) {
-        when {
-            state.isLoading -> LoadingScreen(Modifier.padding(contentPadding))
-            state.isEmpty -> {
-                val msg = if (!searchQuery.isNullOrEmpty()) {
-                    MR.strings.no_results_found
-                } else {
-                    MR.strings.empty_screen
-                }
-                EmptyScreen(
-                    stringRes = msg,
-                    modifier = Modifier.padding(contentPadding),
-                    actions = persistentListOf(
-                        EmptyScreenAction(
-                            stringRes = MR.strings.extensionStores,
-                            icon = Icons.Outlined.Settings,
-                            onClick = { navigator.push(AnimeExtensionStoresScreen()) },
-                        ),
-                    ),
-                )
-            }
-            else -> {
-                AnimeExtensionContent(
-                    state = state,
-                    contentPadding = contentPadding,
-                    onLongClickItem = onLongClickItem,
-                    onClickItemCancel = onClickItemCancel,
-                    onOpenWebView = onOpenWebView,
-                    onInstallExtension = onInstallExtension,
-                    onUninstallExtension = onUninstallExtension,
-                    onUpdateExtension = onUpdateExtension,
-                    onTrustExtension = onTrustExtension,
-                    onOpenExtension = onOpenExtension,
-                    onBrowseExtension = onBrowseExtension,
-                    onClickUpdateAll = onClickUpdateAll,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AnimeExtensionContent(
-    state: AnimeExtensionsScreenModel.State,
-    contentPadding: PaddingValues,
-    onLongClickItem: (AnimeExtension) -> Unit,
-    onOpenWebView: (AnimeExtension.Available) -> Unit,
-    onClickItemCancel: (AnimeExtension) -> Unit,
-    onInstallExtension: (AnimeExtension.Available) -> Unit,
-    onUninstallExtension: (AnimeExtension) -> Unit,
-    onUpdateExtension: (AnimeExtension.Installed) -> Unit,
-    onTrustExtension: (AnimeExtension.Untrusted) -> Unit,
-    onOpenExtension: (AnimeExtension.Installed) -> Unit,
-    onBrowseExtension: (AnimeExtension.Installed) -> Unit,
-    onClickUpdateAll: () -> Unit,
-) {
-    val context = LocalContext.current
-    var trustState by remember { mutableStateOf<AnimeExtension.Untrusted?>(null) }
-    val installGranted = rememberRequestPackageInstallsPermissionState(initialValue = true)
-
-    FastScrollLazyColumn(
-        contentPadding = contentPadding + topSmallPaddingValues,
-    ) {
-        if (!installGranted && state.installNeedsPermission) {
-            item(key = "extension-permissions-warning") {
-                WarningBanner(
-                    textRes = MR.strings.ext_permission_install_apps_warning,
-                    modifier = Modifier.clickable {
-                        context.launchRequestPackageInstallsPermission()
-                    },
-                )
-            }
-        }
-
-        state.items.forEach { (header, items) ->
-            item(
-                contentType = "header",
-                key = "extensionHeader-${header.hashCode()}",
-            ) {
-                when (header) {
-                    is AnimeExtensionUiModel.Header.Resource -> {
-                        val action: @Composable RowScope.() -> Unit =
-                            if (header.textRes == MR.strings.ext_updates_pending) {
-                                {
-                                    Button(onClick = { onClickUpdateAll() }) {
-                                        Text(
-                                            text = stringResource(MR.strings.ext_update_all),
-                                            style = LocalTextStyle.current.copy(
-                                                color = MaterialTheme.colorScheme.onPrimary,
-                                            ),
-                                        )
-                                    }
-                                }
-                            } else {
-                                {}
-                            }
-                        ExtensionHeader(
-                            textRes = header.textRes,
-                            modifier = Modifier.animateItemFastScroll(),
-                            action = action,
-                        )
-                    }
-                    is AnimeExtensionUiModel.Header.Text -> {
-                        ExtensionHeader(
-                            text = header.text,
-                            modifier = Modifier.animateItemFastScroll(),
-                        )
-                    }
-                }
-            }
-
-            items(
-                items = items,
-                contentType = { "item" },
-                key = { item ->
-                    when (item.extension) {
-                        is AnimeExtension.Untrusted -> "extension-untrusted-${item.hashCode()}"
-                        is AnimeExtension.Installed -> "extension-installed-${item.hashCode()}"
-                        is AnimeExtension.Available -> "extension-available-${item.hashCode()}"
-                    }
-                },
-            ) { item ->
-                AnimeExtensionItem(
-                    item = item,
-                    modifier = Modifier.animateItemFastScroll(),
-                    onClickItem = {
-                        when (it) {
-                            is AnimeExtension.Available -> onInstallExtension(it)
-                            is AnimeExtension.Installed -> onOpenExtension(it)
-                            is AnimeExtension.Untrusted -> {
-                                trustState = it
-                            }
-                        }
-                    },
-                    onLongClickItem = onLongClickItem,
-                    onClickItemSecondaryAction = {
-                        when (it) {
-                            is AnimeExtension.Available -> onOpenWebView(it)
-                            is AnimeExtension.Installed -> onOpenExtension(it)
-                            else -> {}
-                        }
-                    },
-                    onClickItemCancel = onClickItemCancel,
-                    onClickItemAction = {
-                        when (it) {
-                            is AnimeExtension.Available -> onInstallExtension(it)
-                            is AnimeExtension.Installed -> {
-                                if (it.hasUpdate) {
-                                    onUpdateExtension(it)
-                                } else {
-                                    onOpenExtension(it)
-                                }
-                            }
-
-                            is AnimeExtension.Untrusted -> {
-                                trustState = it
-                            }
-                        }
-                    },
-                    onBrowseExtension = onBrowseExtension,
-                )
-            }
-        }
-    }
-    if (trustState != null) {
-        ExtensionTrustDialog(
-            onClickConfirm = {
-                onTrustExtension(trustState!!)
-                trustState = null
-            },
-            onClickDismiss = {
-                onUninstallExtension(trustState!!)
-                trustState = null
-            },
-            onDismissRequest = {
-                trustState = null
-            },
-        )
-    }
-}
-
-@Composable
 private fun AnimeExtensionItem(
     item: AnimeExtensionUiModel.Item,
     onClickItem: (AnimeExtension) -> Unit,
@@ -300,6 +88,7 @@ private fun AnimeExtensionItem(
     onClickItemCancel: (AnimeExtension) -> Unit,
     onClickItemAction: (AnimeExtension) -> Unit,
     onBrowseExtension: (AnimeExtension.Installed) -> Unit,
+    icon: @Composable (AnimeExtension, Modifier) -> Unit,
     modifier: Modifier = Modifier,
     onClickItemSecondaryAction: (AnimeExtension) -> Unit,
 ) {
@@ -330,9 +119,9 @@ private fun AnimeExtensionItem(
                     targetValue = if (idle) 0.dp else 8.dp,
                     label = "iconPadding",
                 )
-                AnimeExtensionIcon(
-                    extension = extension,
-                    modifier = Modifier
+                icon(
+                    extension,
+                    Modifier
                         .matchParentSize()
                         .padding(padding),
                 )
@@ -404,10 +193,7 @@ private fun AnimeExtensionItemContent(
             ProvideTextStyle(value = MaterialTheme.typography.bodySmall) {
                 if (extension is AnimeExtension.Installed && extension.lang.isNotEmpty()) {
                     Text(
-                        text = LocaleHelper.getSourceDisplayName(
-                            extension.lang,
-                            LocalContext.current,
-                        ),
+                        text = SourceLanguages.label(extension.lang),
                     )
                 }
 
@@ -557,8 +343,13 @@ class AnimeExtensionsActions(
     val onOpenExtension: (AnimeExtension.Installed) -> Unit,
     val onClickUpdateAll: () -> Unit,
     val onBrowseExtension: (AnimeExtension.Installed) -> Unit,
-    val onOpenFilter: () -> Unit,
+    /** The language filter; null hides its button (not on the PC yet). */
+    val onOpenFilter: (() -> Unit)?,
     val onOpenRepos: () -> Unit,
+    /** The extension icon: Android reads it from the package, the PC from the repository. */
+    val icon: @Composable (AnimeExtension, Modifier) -> Unit,
+    /** Opens the system setting that lets the app install packages (Android). */
+    val onRequestInstallPermission: () -> Unit = {},
 )
 
 /**
@@ -580,11 +371,12 @@ class AnimeExtensionsSection internal constructor(
 fun rememberAnimeExtensionsSection(
     state: AnimeExtensionsScreenModel.State,
     actions: AnimeExtensionsActions,
+    /** Whether the app may install packages; always true off Android. */
+    installGranted: Boolean = true,
 ): AnimeExtensionsSection {
     val trust = remember { mutableStateOf<AnimeExtension.Untrusted?>(null) }
     val availableOpen = rememberSaveable { mutableStateOf(false) }
     val installedOpen = rememberSaveable { mutableStateOf(false) }
-    val installGranted = rememberRequestPackageInstallsPermissionState(initialValue = true)
     return AnimeExtensionsSection(state, actions, trust, availableOpen, installedOpen, installGranted)
 }
 
@@ -625,8 +417,10 @@ fun LazyListScope.animeExtensionsSection(section: AnimeExtensionsSection) {
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.titleMedium,
             )
-            IconButton(onClick = actions.onOpenFilter) {
-                Icon(Icons.Outlined.FilterList, contentDescription = stringResource(MR.strings.action_filter))
+            actions.onOpenFilter?.let { onOpenFilter ->
+                IconButton(onClick = onOpenFilter) {
+                    Icon(Icons.Outlined.FilterList, contentDescription = stringResource(MR.strings.action_filter))
+                }
             }
             IconButton(onClick = actions.onOpenRepos) {
                 Icon(Icons.Outlined.Settings, contentDescription = stringResource(MR.strings.label_extension_repos))
@@ -635,10 +429,9 @@ fun LazyListScope.animeExtensionsSection(section: AnimeExtensionsSection) {
     }
     if (!section.installGranted && state.installNeedsPermission) {
         item(key = "extension-permissions-warning") {
-            val context = LocalContext.current
             WarningBanner(
                 textRes = MR.strings.ext_permission_install_apps_warning,
-                modifier = Modifier.clickable { context.launchRequestPackageInstallsPermission() },
+                modifier = Modifier.clickable { actions.onRequestInstallPermission() },
             )
         }
     }
@@ -784,6 +577,7 @@ private fun LazyListScope.extensionGroup(
                 }
             },
             onBrowseExtension = actions.onBrowseExtension,
+            icon = actions.icon,
         )
     }
 }

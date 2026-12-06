@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.browse.anime.source
 
 import eu.kanade.tachiyomi.util.system.isPackageInstalled
+import eu.kanade.tachiyomi.util.system.launchRequestPackageInstallsPermission
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import eu.kanade.tachiyomi.ui.webview.WebViewScreen
 import eu.kanade.tachiyomi.ui.browse.anime.migration.sources.MigrateAnimeSourceScreenModel
@@ -186,7 +187,10 @@ fun Screen.animeSourcesTab(
             },
             onOpenFilter = { navigator.push(AnimeExtensionFilterScreen()) },
             onOpenRepos = { navigator.push(AnimeExtensionStoresScreen()) },
+            icon = { extension, modifier -> AnimeExtensionIcon(extension = extension, modifier = modifier) },
+            onRequestInstallPermission = { context.launchRequestPackageInstallsPermission() },
         ),
+        installGranted = eu.kanade.presentation.util.rememberRequestPackageInstallsPermissionState(initialValue = true),
     )
 
     return TabContent(
