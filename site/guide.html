@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Shiro – guide complet</title>
+  <meta name="description" content="Guide complet de Shiro : installation, mises à jour, sources, bibliothèque, animés, mangas, téléchargements, Telegram, amis, musique, sauvegarde et réglages.">
+  <meta name="theme-color" content="#0B0E12">
+  <link rel="icon" href="logo.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@700;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <a class="brand" href="index.html" aria-label="Retour à l'accueil de Shiro">
+    <img src="logo.svg" alt="" width="28" height="28">
+    <span>Shiro</span>
+  </a>
+  <a class="top-link" href="index.html">Télécharger</a>
+</header>
+
+<main>
+  <h1>Guide complet</h1>
+
+  <section class="notes" aria-labelledby="sommaire">
+    <h2 id="sommaire">Sommaire</h2>
+    <div class="notes-body">
+      <ul>
+        <li><a href="#avant">Avant de commencer</a></li>
+        <li><a href="#installer">1. Installer et mettre à jour</a></li>
+        <li><a href="#tour">2. Le tour de l'appli</a></li>
+        <li><a href="#sources">3. Les sources</a></li>
+        <li><a href="#bibliotheque">4. Trouver une œuvre et la ranger</a></li>
+        <li><a href="#animes">5. Regarder un animé</a></li>
+        <li><a href="#mangas">6. Lire un manga</a></li>
+        <li><a href="#telechargements">7. Télécharger</a></li>
+        <li><a href="#notifications">8. Notifications et mises à jour de la bibliothèque</a></li>
+        <li><a href="#telegram">9. Telegram</a></li>
+        <li><a href="#social">10. Amis et discussions</a></li>
+        <li><a href="#partage">11. Partager un moment</a></li>
+        <li><a href="#musique">12. La musique des animés</a></li>
+        <li><a href="#sauvegarde">13. Sauvegarde et restauration</a></li>
+        <li><a href="#reglages">14. Réglages utiles</a></li>
+        <li><a href="#problemes">15. Problèmes fréquents</a></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="notes" id="avant" aria-labelledby="avantTitle">
+    <h2 id="avantTitle">Avant de commencer</h2>
+    <div class="notes-body">
+      <p>Shiro est une application pour Android. Elle a trois usages :</p>
+      <ul>
+        <li>suivre des animés et des mangas, avec leurs nouveaux épisodes et chapitres ;</li>
+        <li>ranger les fichiers de tes canaux Telegram par œuvre ;</li>
+        <li>discuter de ce que tu regardes avec tes amis.</li>
+      </ul>
+      <p><strong>Shiro ne contient aucun épisode ni chapitre.</strong> Il les cherche dans des sources que tu ajoutes toi-même, sous forme d'extensions (voir la partie 3). Shiro est un projet personnel, distribué hors du Play Store. Il demande Android 8 ou plus récent.</p>
+    </div>
+  </section>
+
+  <section class="notes" id="installer" aria-labelledby="installerTitle">
+    <h2 id="installerTitle">1. Installer et mettre à jour</h2>
+    <div class="notes-body">
+      <h3>Installer</h3>
+      <ul>
+        <li>Ouvre <a href="index.html">la page de téléchargement</a> dans le navigateur de ton téléphone et touche le bouton. Le site choisit la version adaptée à ton téléphone.</li>
+        <li>Ouvre le fichier téléchargé. Si Android demande d'autoriser l'installation depuis ce navigateur, accepte. C'est une seule fois.</li>
+        <li>Lance Shiro. Au premier lancement, l'appli te demande les autorisations dont elle a besoin : les notifications sont les plus importantes pour recevoir les nouveaux épisodes.</li>
+      </ul>
+
+      <h3>Mettre à jour</h3>
+      <ul>
+        <li>Shiro vérifie les nouvelles versions au lancement, puis toutes les 12 heures.</li>
+        <li>Une mise à jour arrive avec une notification. Elle ne télécharge que la partie qui a changé, donc elle est plus légère qu'une réinstallation complète.</li>
+        <li>Pour vérifier à la main, va dans Plus, puis À propos, et touche la vérification des mises à jour.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="notes" id="tour" aria-labelledby="tourTitle">
+    <h2 id="tourTitle">2. Le tour de l'appli</h2>
+    <div class="notes-body">
+      <p>La barre du bas contient cinq onglets.</p>
+      <ul>
+        <li><strong>Animé</strong> : ta bibliothèque d'animés, avec les épisodes non vus et le bouton Reprendre.</li>
+        <li><strong>Manga</strong> : ta bibliothèque de mangas, avec les chapitres non lus.</li>
+        <li><strong>Social</strong> : ton profil, tes amis, tes discussions et l'activité de ton cercle.</li>
+        <li><strong>Explorer</strong> : la recherche de nouvelles œuvres, la liste des sources (extensions) et Telegram.</li>
+        <li><strong>Plus</strong> : les téléchargements, l'historique, les catégories, la sauvegarde, les réglages et la page À propos.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="notes" id="sources" aria-labelledby="sourcesTitle">
+    <h2 id="sourcesTitle">3. Les sources</h2>
+    <div class="notes-body">
+      <p>Une source est une extension qui sait lire le catalogue d'un site. Sans source, Shiro ne peut rien afficher ni lire. Tu les gères dans Explorer.</p>
+
+      <h3>Ajouter une source</h3>
+      <ul>
+        <li>Dans Explorer, ouvre les extensions.</li>
+        <li>Ajoute le dépôt de ton choix : un dépôt est une liste d'extensions, il s'ajoute avec son adresse.</li>
+        <li>Installe les extensions qui t'intéressent. Une extension installée apparaît dans la liste des sources, avec sa langue.</li>
+        <li>Pour retirer une extension, ouvre-la et choisis de la désinstaller.</li>
+      </ul>
+
+      <h3>Plusieurs sources pour une même œuvre</h3>
+      <p>Pour une même œuvre, Shiro peut prendre les épisodes dans plusieurs sources. Quand tu ouvres une œuvre, le bouton Sources indique la couverture de chaque source, c'est-à-dire la part des épisodes qu'elle propose. Tu peux choisir la source principale. Si elle ne donne pas de lien pour un épisode, Shiro essaie les autres.</p>
+      <p>Ça marche bien quand les sources numérotent leurs épisodes de la même façon. Quand la numérotation diffère (saisons, épisodes spéciaux, épisodes à demi-numéro), il faut parfois vérifier la liste à la main.</p>
+
+      <h3>Filtrer les langues</h3>
+      <p>Dans les réglages des sources, tu peux ne garder que certaines langues. Les extensions d'autres langues restent installées mais sont masquées.</p>
+    </div>
+  </section>
+
+  <section class="notes" id="bibliotheque" aria-labelledby="bibliothequeTitle">
+    <h2 id="bibliothequeTitle">4. Trouver une œuvre et la ranger</h2>
+    <div class="notes-body">
+      <h3>Chercher</h3>
+      <ul>
+        <li>Dans Explorer, tape un titre dans la recherche. Les résultats viennent de toutes les sources installées.</li>
+        <li>Touche une œuvre pour ouvrir sa fiche : couverture, synopsis, liste des épisodes ou des chapitres.</li>
+      </ul>
+
+      <h3>Ajouter à la bibliothèque</h3>
+      <ul>
+        <li>Sur la fiche, touche le cœur « Ajouter à la bibliothèque ».</li>
+        <li>L'œuvre apparaît dans l'onglet Animé ou Manga. Shiro vérifie ensuite les nouveaux épisodes et chapitres.</li>
+      </ul>
+
+      <h3>Ranger avec les catégories</h3>
+      <ul>
+        <li>Crée des catégories dans Plus, puis Catégories (par exemple « En cours », « Terminé », « À voir »).</li>
+        <li>Sur une fiche, touche le cœur pour choisir les catégories de l'œuvre.</li>
+        <li>Dans la bibliothèque, tu peux filtrer et trier par catégorie.</li>
+      </ul>
+
+      <h3>Marquer comme vu ou lu</h3>
+      <ul>
+        <li>Sur un épisode ou un chapitre, un appui long ouvre les options : marquer comme vu ou non vu, télécharger, etc.</li>
+        <li>Le bouton Reprendre de la bibliothèque ouvre le dernier épisode ou chapitre non terminé.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="notes" id="animes" aria-labelledby="animesTitle">
+    <h2 id="animesTitle">5. Regarder un animé</h2>
+    <div class="notes-body">
+      <h3>Choisir l'épisode et la version</h3>
+      <ul>
+        <li>Touche un épisode sur la fiche. Une fenêtre s'ouvre avec la version choisie : lecteur, qualité et taille.</li>
+        <li>Shiro choisit la version tout seul, en privilégiant les lecteurs qui répondent le plus vite. Touche-la pour voir la liste et en choisir une autre.</li>
+        <li>Deux gros boutons : <strong>Regarder</strong> et <strong>Télécharger</strong>. D'autres options sont en dessous, comme ouvrir dans une autre appli ou copier le lien.</li>
+      </ul>
+
+      <h3>Pendant la lecture</h3>
+      <ul>
+        <li>Glisse horizontalement pour avancer ou reculer. Un double toucher sur un bord saute d'un intervalle que tu règles dans les réglages du lecteur.</li>
+        <li>Le bouton de passage du générique (et le passage automatique, si tu l'actives, voir la partie 14) évite de regarder l'intro ou la fin à chaque épisode.</li>
+        <li>Shiro garde ta position. Si tu quittes en milieu d'épisode, il reprendra là où tu étais.</li>
+        <li>Le partage d'un moment est dans le lecteur (partie 11).</li>
+      </ul>
+
+      <h3>Si l'épisode ne se lance pas</h3>
+      <ul>
+        <li>Touche la version pour en essayer une autre.</li>
+        <li>Si aucune version ne répond, la source est peut-être en panne. Tu peux en ajouter une autre ou choisir une autre source pour l'œuvre (partie 3).</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="notes" id="mangas" aria-labelledby="mangasTitle">
+    <h2 id="mangasTitle">6. Lire un manga</h2>
+    <div class="notes-body">
+      <ul>
+        <li>Ouvre une fiche, puis un chapitre. Shiro retient où tu t'es arrêté.</li>
+        <li>Touche le milieu de l'écran pour afficher le menu du lecteur.</li>
+        <li>Choisis le mode de lecture : de droite à gauche pour un manga, de gauche à droite, ou la <strong>bande continue</strong> pour un webtoon, qui fait défiler les pages sans coupure.</li>
+        <li>Dans les réglages, tu peux régler les marges latérales du mode bande continue, et passer automatiquement les chapitres déjà marqués comme lus.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="notes" id="telechargements" aria-labelledby="telechargementsTitle">
+    <h2 id="telechargementsTitle">7. Télécharger</h2>
+    <div class="notes-body">
+      <h3>Télécharger un épisode ou un chapitre</h3>
+      <ul>
+        <li>Sur un épisode, touche <strong>Télécharger</strong>, ou ouvre l'appui long et choisis Télécharger.</li>
+        <li>Pour plusieurs épisodes d'un coup, tu peux demander les « 20 prochains épisodes ». Une fenêtre montre la source, les langues et le poids estimé avant de lancer.</li>
+        <li>Ton choix de source et de qualité est gardé pour les téléchargements suivants.</li>
+      </ul>
+
+      <h3>Suivre et gérer</h3>
+      <ul>
+        <li>La file est dans Plus, puis Téléchargements. Chaque élément affiche son avancement.</li>
+        <li>Shiro télécharge plusieurs fichiers en même temps pour aller plus vite.</li>
+        <li>Pour supprimer un téléchargement, ouvre-le dans la liste et choisis de le supprimer. L'épisode reste dans ta bibliothèque.</li>
+      </ul>
+
+      <h3>Wi-Fi seulement</h3>
+      <p>Dans les réglages, tu peux n'autoriser les téléchargements qu'en Wi-Fi. Sur mobile, ils s'arrêtent et reprennent quand le Wi-Fi revient.</p>
+    </div>
+  </section>
+
+  <section class="notes" id="notifications" aria-labelledby="notificationsTitle">
+    <h2 id="notificationsTitle">8. Notifications et mises à jour de la bibliothèque</h2>
+    <div class="notes-body">
+      <ul>
+        <li>Shiro vérifie régulièrement les nouveaux épisodes et chapitres de ta bibliothèque, et t'envoie une notification quand il en trouve.</li>
+        <li>Dans les réglages des notifications, tu choisis les types que tu veux voir.</li>
+        <li>Tu peux cacher le contenu des notifications : elles restent là, sans le titre de l'œuvre affiché sur l'écran verrouillé.</li>
+        <li>Tu peux aussi relancer la vérification à la main depuis la bibliothèque.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="notes" id="telegram" aria-labelledby="telegramTitle">
+    <h2 id="telegramTitle">9. Telegram</h2>
+    <div class="notes-body">
+      <p>Si tu suis des canaux Telegram qui publient des scans ou des épisodes, Shiro peut les ranger par œuvre : couverture, chapitres dans l'ordre, même quand les fichiers s'appellent seulement « Chapitre 12 ».</p>
+
+      <h3>Connexion</h3>
+      <ul>
+        <li>Dans Explorer, touche Telegram et connecte-toi avec ton numéro. Le code arrive dans l'appli Telegram, comme d'habitude.</li>
+        <li>Shiro ne publie rien et n'envoie aucun message en ton nom.</li>
+      </ul>
+
+      <h3>Choisir les canaux</h3>
+      <ul>
+        <li>Choisis les canaux à suivre, et leur ordre.</li>
+        <li>Shiro lit chaque canal du premier message au dernier. Sa carte affiche l'avancement, avec la date jusqu'à laquelle il est lu, par exemple « Lu jusqu'au 12 mars 2023 ».</li>
+        <li>Une lecture interrompue reprend là où elle s'était arrêtée.</li>
+      </ul>
+
+      <h3>Les œuvres</h3>
+      <ul>
+        <li>Chaque œuvre reconnue a sa couverture et ses fichiers dans l'ordre. Ouvre-la pour voir les chapitres ou épisodes.</li>
+        <li>Une œuvre non reconnue reste dans la liste « À trier ». Tu peux l'ouvrir pour lui donner son nom, ou la fusionner avec une œuvre existante.</li>
+        <li>Une fusion, un renommage ou une œuvre masquée se garde : la mise à jour suivante ne les défait pas.</li>
+        <li>Pour une œuvre précise, touche Mettre à jour : Shiro lit les nouveaux fichiers de son canal, puis reconnaît l'œuvre si elle n'a pas encore de fiche.</li>
+      </ul>
+
+      <h3>Synchronisation</h3>
+      <ul>
+        <li>Les canaux se mettent à jour chaque jour à midi.</li>
+        <li>Un canal que tu viens d'ajouter est lu jusqu'au bout tout de suite, sans attendre le lendemain.</li>
+        <li>Tu peux lancer la synchronisation à la main : pour tous les canaux, pour un seul depuis sa carte, ou pour une œuvre.</li>
+      </ul>
+
+      <h3>Ce qui est envoyé à un service externe</h3>
+      <p>Pour reconnaître les œuvres, Shiro envoie à un service d'aide le titre des fichiers et le texte des images d'annonce des canaux. Les liens et les noms de comptes Telegram (@…) sont retirés avant l'envoi. Les réponses sont gardées pour ne pas les redemander. Sans réseau, ou quand le service a atteint sa limite du jour, Shiro se contente de ses règles et retente plus tard.</p>
+    </div>
+  </section>
+
+  <section class="notes" id="social" aria-labelledby="socialTitle">
+    <h2 id="socialTitle">10. Amis et discussions</h2>
+    <div class="notes-body">
+      <h3>Créer ton compte</h3>
+      <ul>
+        <li>Dans l'onglet Social, crée ton compte. Le navigateur s'ouvre sur la page d'inscription, puis tu reviens dans Shiro déjà connecté.</li>
+        <li>Choisis ton pseudo et ta photo de profil. La photo se change directement depuis Shiro.</li>
+      </ul>
+
+      <h3>Ajouter un ami</h3>
+      <ul>
+        <li>Touche Ajouter à côté de Amis.</li>
+        <li>Cherche son pseudo ou son identifiant Matrix : les résultats s'affichent pendant que tu tapes.</li>
+        <li>Ou scanne son QR code si vous êtes ensemble. Ton ami doit accepter ta demande.</li>
+        <li>Une demande reçue apparaît tout de suite, avec Accepter et Refuser directement dans la notification.</li>
+        <li>Tu peux retirer un ami depuis son profil.</li>
+      </ul>
+
+      <h3>Le fil d'activité</h3>
+      <ul>
+        <li>Tu vois quand un ami ajoute une œuvre à sa bibliothèque, et tu ouvres l'œuvre d'un toucher.</li>
+        <li>Tu peux couper le partage de ta propre activité dans les réglages Social.</li>
+      </ul>
+
+      <h3>Discuter d'une œuvre</h3>
+      <ul>
+        <li>Chaque œuvre a son propre fil de discussion. Tu retrouves toutes tes conversations d'œuvres dans Messages, avec les messages non lus.</li>
+        <li>Tu peux citer un épisode ou un chapitre précis, avec le moment exact si tu le veux.</li>
+        <li>Un message qui parle d'un épisode que ton ami n'a pas encore vu reste masqué. Il le touche quand il veut le lire.</li>
+        <li>Les photos et les GIF passent dans le chat. Les réponses, les réactions et les lectures sont affichées comme dans une messagerie.</li>
+      </ul>
+
+      <h3>Voir la bibliothèque d'un ami</h3>
+      <ul>
+        <li>Ouvre le profil d'un ami pour voir ses œuvres, celles que vous avez en commun et son activité récente.</li>
+        <li>Quand une œuvre n'est pas dans ta bibliothèque, Shiro te propose de l'ajouter pour répondre à la discussion.</li>
+      </ul>
+
+      <h3>Stories et statut</h3>
+      <ul>
+        <li>Une story est une image ou un texte visible par tes amis pendant un temps limité.</li>
+        <li>Un statut dit en une phrase ce que tu regardes ou lis en ce moment.</li>
+      </ul>
+
+      <h3>Recevoir les messages</h3>
+      <ul>
+        <li>Les messages et les demandes d'amis arrivent en notification, même écran éteint et app fermée.</li>
+        <li>Dans les réglages Social, « Notifications fiables » aide Shiro à rester réveillé en arrière-plan. Sur certains téléphones (Infinix, Tecno, Xiaomi, Oppo, Vivo, Huawei), il faut aussi retirer Shiro de l'optimisation de batterie, sinon le système le met en pause.</li>
+        <li>Chaque discussion a son propre réglage de notifications : tous les messages, les mentions seulement, ou rien.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="notes" id="partage" aria-labelledby="partageTitle">
+    <h2 id="partageTitle">11. Partager un moment</h2>
+    <div class="notes-body">
+      <ul>
+        <li>Pendant qu'un épisode est lu, ou une page de manga, touche le bouton de partage du lecteur.</li>
+        <li>Choisis une réaction ou écris un mot, puis envoie. Le moment part dans le fil de l'œuvre, créé s'il n'existe pas encore.</li>
+        <li>Le moment contient l'épisode et la minute, ou le chapitre et la page. Ton ami l'ouvre directement dans son lecteur.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="notes" id="musique" aria-labelledby="musiqueTitle">
+    <h2 id="musiqueTitle">12. La musique des animés</h2>
+    <div class="notes-body">
+      <ul>
+        <li>Sur la fiche d'un animé, le bouton Musique liste ses openings et endings.</li>
+        <li>Touche un titre : il continue de jouer quand tu quittes Shiro, et s'arrête avec la notification.</li>
+        <li>Touche le mini-lecteur pour l'ouvrir en plein écran. La pochette donne les couleurs de l'écran.</li>
+        <li>En descendant, tu vois un aperçu des paroles. « Afficher les paroles » les montre en entier. Quand elles sont synchronisées, la ligne chantée s'allume.</li>
+        <li>Si la version TV d'un opening n'a que les paroles de la version complète, elles s'affichent sans synchronisation.</li>
+        <li>Le bouton du clip ouvre la vidéo de l'opening ou de l'ending.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="notes" id="sauvegarde" aria-labelledby="sauvegardeTitle">
+    <h2 id="sauvegardeTitle">13. Sauvegarde et restauration</h2>
+    <div class="notes-body">
+      <h3>Créer une sauvegarde</h3>
+      <ul>
+        <li>Dans Plus, puis Sauvegarder et restaurer, touche Créer une sauvegarde. Tu choisis ce qui est inclus.</li>
+        <li>La sauvegarde automatique se règle avec la fréquence de sauvegarde. Garde-la active si tu peux changer de téléphone.</li>
+        <li>La sauvegarde contient la bibliothèque, les catégories, les bannières et descriptions des collections, les sources choisies, les réglages Telegram et tes corrections manuelles (fusions, renommages, œuvres masquées).</li>
+      </ul>
+
+      <h3>Restaurer</h3>
+      <ul>
+        <li>Dans Sauvegarder et restaurer, touche Restaurer une sauvegarde, puis choisis le fichier.</li>
+        <li>Une sauvegarde ne contient pas les extensions. Si des sources manquent, Shiro te les liste : installe-les, puis reconnecte tes comptes de suivi.</li>
+        <li>Les dépôts déjà installés ne sont pas signalés comme des erreurs.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="notes" id="reglages" aria-labelledby="reglagesTitle">
+    <h2 id="reglagesTitle">14. Réglages utiles</h2>
+    <div class="notes-body">
+      <ul>
+        <li><strong>Téléchargements</strong> : limiter aux connexions Wi-Fi.</li>
+        <li><strong>Lecteur</strong> : durée du saut par double toucher, passage automatique de l'intro (AniSkip), délai du bouton de passage, conservation de la position.</li>
+        <li><strong>Lecture</strong> : mode de lecture, marges latérales du webtoon, passage des chapitres lus.</li>
+        <li><strong>Notifications</strong> : types de notifications, contenu caché sur l'écran verrouillé.</li>
+        <li><strong>Social</strong> : notifications fiables, partage de ton activité.</li>
+        <li><strong>Sauvegarde</strong> : fréquence de sauvegarde automatique.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="notes" id="problemes" aria-labelledby="problemesTitle">
+    <h2 id="problemesTitle">15. Problèmes fréquents</h2>
+    <div class="notes-body">
+      <h3>Une œuvre n'a pas d'épisodes</h3>
+      <p>Vérifie que la source qui la couvre est installée et activée. Essaie une autre source pour la même œuvre.</p>
+
+      <h3>Un épisode ne se lance pas</h3>
+      <p>Touche la version pour en essayer une autre. Si aucune ne marche, la source est probablement en panne : essaie-la plus tard, ou prends une autre source.</p>
+
+      <h3>Les notifications n'arrivent pas</h3>
+      <p>Vérifie que Shiro a l'autorisation de notifier, puis retire-le de l'optimisation de batterie. Sur les téléphones qui gèlent les applications en arrière-plan, c'est souvent la cause.</p>
+
+      <h3>Telegram n'affiche pas les nouveaux fichiers</h3>
+      <p>La synchronisation a lieu chaque jour à midi. Lance-la à la main depuis la carte du canal, ou touche Mettre à jour sur l'œuvre.</p>
+
+      <h3>La première lecture d'un gros canal est longue</h3>
+      <p>Un canal de plusieurs dizaines de milliers de fichiers peut prendre du temps, et l'appli consomme plus de mémoire pendant la lecture. Laisse-la finir : l'avancement est gardé.</p>
+
+      <h3>Un bug ou une question</h3>
+      <p>Écris-le sur <a href="https://github.com/DipitMoun/Shiro/issues">la page des problèmes GitHub</a>, avec ce que tu faisais, le message affiché et la version de Shiro (Plus, puis À propos).</p>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <span>Shiro est un projet personnel, distribué sans Google Play.</span>
+  <a href="https://github.com/DipitMoun/Shiro">Code source</a>
+</footer>
+
+</body>
+</html>
